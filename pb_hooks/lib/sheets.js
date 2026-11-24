@@ -14,6 +14,27 @@ function witaString(v) {
   return `${w.getUTCFullYear()}-${pad(w.getUTCMonth() + 1)}-${pad(w.getUTCDate())} ${pad(w.getUTCHours())}:${pad(w.getUTCMinutes())}`;
 }
 
+// Absen memakai tanggal date-only dan jam HH:MM (WITA) agar kolom Sheets
+// tidak mengulang tanggal di jam_masuk. Nama header sengaja tidak diubah:
+// Apps Script v2 mencocokkan kolom lama berdasarkan header.
+function witaDateOnly(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (isNaN(d)) return String(v).slice(0, 10);
+  const w = new Date(d.getTime() + 8 * 3600 * 1000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${w.getUTCFullYear()}-${pad(w.getUTCMonth() + 1)}-${pad(w.getUTCDate())}`;
+}
+
+function witaTimeOnly(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (isNaN(d)) return String(v);
+  const w = new Date(d.getTime() + 8 * 3600 * 1000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(w.getUTCHours())}:${pad(w.getUTCMinutes())}`;
+}
+
 function nameOf(app, collection, id, field) {
   if (!id) return '';
   try {
@@ -51,7 +72,7 @@ function collectModules(app) {
       r => [nameOf(app, 'pelanggan', r.getString('pelanggan')), r.getString('keluhan'), r.getString('status'), nameOf(app, 'users', r.getString('ditugaskan_ke'))]),
     collectModule(app, 'absen_hadir',
       ['teknisi', 'tanggal', 'jam_masuk', 'keterangan', 'metode', 'alasan', 'dicatat_oleh'],
-      r => [nameOf(app, 'users', r.getString('teknisi')), witaString(r.getString('tanggal')), witaString(r.getString('jam_masuk')), r.getString('keterangan'), r.getString('metode'), r.getString('alasan'), nameOf(app, 'users', r.getString('dicatat_oleh'))]),
+      r => [nameOf(app, 'users', r.getString('teknisi')), witaDateOnly(r.getString('tanggal')), witaTimeOnly(r.getString('jam_masuk')), r.getString('keterangan'), r.getString('metode'), r.getString('alasan'), nameOf(app, 'users', r.getString('dicatat_oleh'))]),
     collectModule(app, 'perbaikan',
       ['pelanggan', 'gangguan', 'tanggal', 'teknisi', 'tindakan', 'status'],
       r => [nameOf(app, 'pelanggan', r.getString('pelanggan')), r.getString('gangguan'), witaString(r.getString('tanggal')), nameOf(app, 'users', r.getString('teknisi')), r.getString('tindakan'), r.getString('status')]),
@@ -125,20 +146,49 @@ function responseJson(res) {
   }
 }
 
-function saveLastSync(app, value) {
+// Tulis/update baris koleksi `pengaturan` (field `nilai` bertipe JSON).
+// Dipakai bersama oleh waktu sinkron terakhir dan status error.
+function setSetting(app, key, value) {
   try {
+    const kunci = String(key).replace(/"/g, '');
     let r;
     try {
-      r = app.findFirstRecordByFilter('pengaturan', 'kunci = "sheets_last_sync"');
+      r = app.findFirstRecordByFilter('pengaturan', 'kunci = "' + kunci + '"');
     } catch (_) {
+      r = null;
+    }
+    if (!r) {
       r = new Record(app.findCollectionByNameOrId('pengaturan'));
-      r.set('kunci', 'sheets_last_sync');
+      r.set('kunci', kunci);
     }
     r.set('nilai', value);
     app.save(r);
+    return r;
   } catch (e) {
-    console.log('[sheets] gagal simpan last sync', String(e));
+    console.log('[sheets] gagal simpan pengaturan', key, String(e));
+    return null;
   }
+}
+
+function saveLastSync(app, value) {
+  return setSetting(app, 'sheets_last_sync', value);
+}
+
+// Simpan kegagalan sinkron terakhir sebagai objek JSON: { message, at }.
+// UI Pengaturan menampilkannya sebagai peringatan (+ waktu WITA).
+function saveSyncError(app, message, at) {
+  const clean = String(message || 'Gagal sinkron ke Google Sheets').replace(/\s+/g, ' ').trim().slice(0, 500);
+  return setSetting(app, 'sheets_last_error', { message: clean, at: Number(at) || Date.now() });
+}
+
+// Sinkron berhasil → hapus peringatan lama (tidak menulis ulang bila kosong).
+function clearSyncError(app) {
+  try {
+    const r = app.findFirstRecordByFilter('pengaturan', 'kunci = "sheets_last_error"');
+    const v = r.get('nilai');
+    if (v === '' || v === null || v === undefined) return r;
+  } catch (_) {}
+  return setSetting(app, 'sheets_last_error', '');
 }
 
 function postWebhook(url, token, body) {
@@ -184,12 +234,17 @@ function send(app, url, token) {
 
 module.exports = {
   witaString,
+  witaDateOnly,
+  witaTimeOnly,
   nameOf,
   collectModule,
   collectModules,
   decodeBytes,
   bodySnippet,
   responseJson,
+  setSetting,
   saveLastSync,
+  saveSyncError,
+  clearSyncError,
   send
 };

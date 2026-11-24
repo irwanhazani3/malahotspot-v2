@@ -25,7 +25,8 @@ Sudah berjalan dan diuji:
   baris material duplikat dijumlahkan lebih dulu.
 - Perangkat tugas otomatis menjadi `Terpasang` beserta lokasi pelanggan; SN
   perangkat unik dan perangkat yang sudah terpasang di pelanggan lain ditolak.
-- Absen lewat QR, tugas, dan mandiri; waktu ditampilkan dalam WITA.
+- Absen lewat QR, tugas, dan mandiri; maksimal satu absen per teknisi per hari
+  (WITA), tanggal date-only dan jam `HH:MM WITA` di web maupun Sheets.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.
 - Sinkron arsip database ke Google Sheets secara terjadwal/manual; baris lama
   di spreadsheet tidak dihapus saat data web hilang.

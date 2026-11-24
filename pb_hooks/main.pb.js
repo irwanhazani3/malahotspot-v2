@@ -4,7 +4,7 @@
 onRecordAfterCreateSuccess((e) => {
   const col = e.record.collection().name;
   const skipHistory = col === 'riwayat' || String(col).startsWith('_') ||
-    (col === 'pengaturan' && e.record.getString('kunci') === 'sheets_last_sync');
+    (col === 'pengaturan' && ['sheets_last_sync', 'sheets_last_error'].indexOf(e.record.getString('kunci')) !== -1);
   if (!skipHistory) {
     try {
       let nv = null; try { nv = JSON.parse(JSON.stringify(e.record)); } catch (_) { nv = {}; }
@@ -29,7 +29,7 @@ onRecordAfterCreateSuccess((e) => {
 onRecordAfterUpdateSuccess((e) => {
   const col = e.record.collection().name;
   const skipHistory = col === 'riwayat' || String(col).startsWith('_') ||
-    (col === 'pengaturan' && e.record.getString('kunci') === 'sheets_last_sync');
+    (col === 'pengaturan' && ['sheets_last_sync', 'sheets_last_error'].indexOf(e.record.getString('kunci')) !== -1);
   if (!skipHistory) {
     try {
       let aksi = 'ubah';

@@ -6,6 +6,10 @@
   const state = { view:'dashboard', page:1, search:'', filterAktif:true, detail:null, cache:{}, notif:{total:0, by:{}} };
 
   function witaDisplay(v){ if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v); const w=new Date(d.getTime()+8*3600*1000); const p=n=>String(n).padStart(2,'0'); return `${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())} ${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`; }
+  function witaParts(v){ if(!v) return null; const d=new Date(v); if(isNaN(d)) return null; const w=new Date(d.getTime()+8*3600*1000); const p=n=>String(n).padStart(2,'0'); return {date:`${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())}`, time:`${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`}; }
+  function witaDateOnly(v){ const p=witaParts(v); return p?p.date:(v?String(v).slice(0,10):''); }
+  function witaTimeOnly(v){ const p=witaParts(v); return p?p.time:''; }
+  function todayWita(){ return new Date(Date.now()+8*3600*1000).toISOString().slice(0,10); }
   function toast(msg, opts={}){
     let t=$('#toasts'); if(!t){t=document.createElement('div');t.id='toasts';document.body.appendChild(t);}
     const d=document.createElement('div'); d.className='toast'+(opts.type==='error'?' toast-error':''); d.textContent=msg; t.appendChild(d);
@@ -41,7 +45,7 @@
     teknisi:'Teknisi', link_maps:'Link Maps', keterangan_lokasi:'Keterangan Lokasi', foto_rumah:'Foto Rumah',
     pelanggan:'Pelanggan', keluhan:'Keluhan', status:'Status', ditugaskan_ke:'Ditugaskan ke',
     gangguan:'Gangguan', tanggal:'Tanggal', tindakan:'Tindakan', perangkat:'Perangkat',
-    jam_masuk:'Jam Masuk', keterangan:'Keterangan', alasan:'Alasan', metode:'Metode',
+    jam_masuk:'Jam (WITA)', keterangan:'Keterangan', alasan:'Alasan', metode:'Metode',
     tipe:'Tipe', sn_serial:'SN/Serial', kondisi:'Kondisi', lokasi_pemegang:'Lokasi/Pemegang',
     nama_barang:'Nama Barang', satuan:'Satuan', stok:'Stok', stok_minimum:'Stok Minimum',
     barang:'Barang', jenis:'Jenis Mutasi', jumlah:'Jumlah', arah_penyesuaian:'Arah Penyesuaian',
@@ -72,6 +76,11 @@
 
   function fieldLabel(name){
     return FIELD_LABELS[name] || String(name||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+  }
+  function colLabel(key,c){
+    if(key==='absen_hadir' && c==='tanggal') return 'Tanggal (WITA)';
+    if(key==='absen_hadir' && c==='jam_masuk') return 'Jam (WITA)';
+    return fieldLabel(c);
   }
   function fieldEl(form,name){
     if(!form || !name) return null;
@@ -372,6 +381,48 @@
   }
   function loginView(err=''){ return `<div class="login card"><h2 style="margin-top:0">Masuk</h2><p class="muted" style="margin-top:-4px">Malahotspot Admin</p>${err?`<div class="form-alert" role="alert"><b>Gagal masuk</b><ul><li>${esc(err)}</li></ul></div>`:''}<form id="loginForm" novalidate><label>Email / Identitas</label><input name="identity" placeholder="Masukkan email atau identitas" required autofocus><label>Kata sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><div style="margin-top:14px"><button class="btn btn-primary" type="submit" style="width:100%">Masuk</button></div></form></div>`; }
 
+  // Salin judul kolom ke setiap <td> sebagai data-label. Dipakai CSS mobile
+  // untuk mengubah tabel menjadi kartu tanpa perlu mengubah semua template.
+  function labelTableCells(root){
+    const scope = (root && root.querySelectorAll) ? root : document;
+    const tables = scope.querySelectorAll('table');
+    for(const tbl of tables){
+      let headerRow = tbl.querySelector('thead tr');
+      if(!headerRow){
+        for(const r of tbl.querySelectorAll('tr')){
+          if(Array.from(r.children).some(c=>c.tagName==='TH')){ headerRow=r; break; }
+        }
+      }
+      if(!headerRow) continue;
+      const cols=[];
+      for(const c of headerRow.children){
+        if(c.tagName!=='TH') continue;
+        const label=(c.textContent||'').replace(/\s+/g,' ').trim();
+        const span=Math.max(1, Number(c.getAttribute('colspan'))||1);
+        for(let i=0;i<span;i++) cols.push(label);
+      }
+      if(!cols.length) continue;
+      for(const tr of tbl.querySelectorAll('tr')){
+        if(tr.parentNode && tr.parentNode.tagName==='THEAD') continue;
+        let idx=0;
+        for(const td of tr.children){
+          if(td.tagName!=='TD'){ continue; }
+          const label=cols[idx];
+          if(label && !td.hasAttribute('data-label')) td.setAttribute('data-label',label);
+          idx += Math.max(1, Number(td.getAttribute('colspan'))||1);
+        }
+      }
+    }
+  }
+  let tableObserver=null;
+  function watchTables(){
+    const app=$('#app');
+    if(!app) return;
+    labelTableCells(app);
+    if(tableObserver || typeof MutationObserver==='undefined') return;
+    tableObserver=new MutationObserver(()=>{ labelTableCells(app); });
+    tableObserver.observe(app,{childList:true,subtree:true});
+  }
   async function render(){
     const app=$('#app'); if(!(await ensureAuth())){ app.innerHTML=loginView(); $('#loginForm').onsubmit=onLogin; return; }
     await loadCache();
@@ -385,7 +436,7 @@
       else if(state.view==='notifikasi') html=await notifikasiView();
       else html=await moduleView(state.view);
     }catch(e){ html=`<div class="card error">${esc(e.message||e)}</div>`; }
-    app.innerHTML=layout(html); bindNav(); bindActions();
+    app.innerHTML=layout(html); bindNav(); bindActions(); watchTables();
   }
   async function onLogin(ev){ ev.preventDefault(); const fd=new FormData(ev.target); try{ await pb.authWithPassword(fd.get('identity'), fd.get('password')); state.cache={}; state.view='dashboard'; render(); }catch(e){ $('#app').innerHTML=loginView(e.message||'Login gagal'); $('#loginForm').onsubmit=onLogin; } }
   function computeNotifTotal(){
@@ -426,10 +477,15 @@
     }
     updateNotifBadge();
   }
+  function syncThemeColor(){
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if(meta) meta.setAttribute('content', document.documentElement.classList.contains('light') ? '#f3f6fb' : '#070c16');
+  }
   function applyTheme(theme){
     const t = theme || localStorage.getItem('theme') || 'dark';
     if(t==='light') document.documentElement.classList.add('light');
     else document.documentElement.classList.remove('light');
+    syncThemeColor();
   }
   function updateThemeToggleLabel(){
     const tt = $('#themeToggle');
@@ -440,6 +496,7 @@
   function toggleTheme(){
     const isLight = document.documentElement.classList.toggle('light');
     localStorage.setItem('theme', isLight ? 'light' : 'dark');
+    syncThemeColor();
     updateThemeToggleLabel();
   }
   function bindNav(){
@@ -622,6 +679,7 @@
       <div class="row"><button class="btn" id="scanQrBtn">Pindai QR</button></div>
       <video id="qrVideo" style="max-width:320px;display:none;margin-top:8px;border-radius:8px"></video><div id="scanMsg" class="muted"></div>
       <hr><h3>Input Izin/Sakit</h3><form id="izinForm" class="grid" novalidate><div><label>Keterangan</label><select name="keterangan"><option>Izin</option><option>Sakit</option></select></div>
+      <div><label>Tanggal (WITA)</label><input name="tanggal" type="date" value="${esc(todayWita())}" readonly></div>
       <div style="grid-column:1/-1"><label>Alasan</label><textarea name="alasan" placeholder="Jelaskan alasan izin/sakit..." required></textarea></div><div><button class="btn btn-primary" type="submit">Kirim</button></div></form></div>`;
   }
 
@@ -672,6 +730,26 @@
       if(!isNaN(ms) && ms>0){ try{ lastSyncTxt = witaDisplay(new Date(ms).toISOString()); }catch(e){ lastSyncTxt = String(lastSyncVal); } }
       else lastSyncTxt = String(lastSyncVal);
     }
+    // Status error ditulis hook sebagai objek { message, at }; dukung juga
+    // string JSON/teks lama supaya data lama tetap terbaca.
+    let syncErr = null;
+    const errVal = nilaiSetting(map['sheets_last_error'],'');
+    if(errVal){
+      let obj = null;
+      if(typeof errVal === 'object') obj = errVal;
+      else { try{ obj = JSON.parse(String(errVal)); }catch(e){} }
+      if(obj && typeof obj === 'object'){
+        syncErr = { msg:String(obj.message||''), at:Number(obj.at)||0 };
+      }else{
+        syncErr = { msg:String(errVal), at:0 };
+      }
+    }
+    const errMsg = syncErr ? syncErr.msg.replace(/\s+/g,' ').trim().slice(0,300) : '';
+    let errAt = '';
+    if(syncErr && syncErr.at>0){ try{ errAt = witaDisplay(new Date(syncErr.at).toISOString()); }catch(e){} }
+    const syncStatusHtml = errMsg
+      ? `<div class="card sync-status failed"><div class="row" style="gap:8px"><span class="badge low">Gagal</span><b>Sinkron terakhir bermasalah</b></div><div class="error sync-detail">${esc(errMsg)}</div><div class="muted sync-detail">${errAt?`Tercatat ${esc(errAt)} WITA · `:''}Perbaiki lalu klik <b>Sinkronkan Sekarang</b>.</div></div>`
+      : `<div class="card sync-status"><div class="row" style="gap:8px"><span class="badge ok">Normal</span><b>Tidak ada masalah sinkron</b></div><div class="muted sync-detail">Sinkron otomatis berjalan sesuai interval.</div></div>`;
     return `<div class="card"><h2 style="margin:0 0 6px">Pengaturan Sistem</h2><p class="muted" style="margin:0">Atur pengaturan aplikasi dengan mudah. Ubah nilai yang diinginkan lalu klik <b>Simpan Pengaturan</b>.</p></div>
     <form id="pengaturanForm" novalidate>
       <div class="card">
@@ -691,7 +769,8 @@
         <input id="set_interval_sheets" name="interval_sinkron_sheets" type="number" min="1" step="1" value="${esc(String(intervalSheets))}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Contoh: <b>5</b> berarti sinkron otomatis sekitar setiap 5 menit.</div>
         <label>Status sinkron terakhir</label>
-        <div class="card" style="padding:12px 14px;background:var(--bg-surface-alt);box-shadow:none"><b>${esc(lastSyncTxt)}</b><div class="muted" style="font-size:.82rem;margin-top:2px">Informasi ini diperbarui otomatis oleh sistem.</div></div>
+        ${syncStatusHtml}
+        <div class="muted" style="font-size:.82rem;margin-top:6px">Sinkron berhasil terakhir: <b>${esc(lastSyncTxt)}</b> (WITA). Status di atas diperbarui otomatis oleh sistem.</div>
         <div class="row" style="margin-top:12px;align-items:center"><button class="btn btn-primary" type="button" id="syncSheetsNow">Sinkronkan Sekarang</button><span id="syncSheetsMsg" class="muted" style="font-size:.85rem"></span></div>
       </div>
       <div class="card">
@@ -775,7 +854,8 @@
           <tr><td><code>jam_tutup_absen</code></td><td>Batas waktu absen (WITA)</td><td><code>"23:59"</code></td></tr>
           <tr><td><code>interval_sinkron_sheets</code></td><td>Interval sinkron otomatis ke Google Sheets (menit)</td><td><code>5</code></td></tr>
           <tr><td><code>retensi_riwayat_hari</code></td><td>Hapus otomatis riwayat yang lebih lama dari jumlah hari ini (0/nonaktif = tidak dihapus)</td><td><code>30</code></td></tr>
-          <tr><td><code>sheets_last_sync</code></td><td>Waktu sinkron Sheets terakhir (otomatis oleh sistem)</td><td>—</td></tr>
+          <tr><td><code>sheets_last_sync</code></td><td>Waktu sinkron Sheets berhasil terakhir (otomatis oleh sistem)</td><td>—</td></tr>
+           <tr><td><code>sheets_last_error</code></td><td>Pesan kegagalan sinkron Sheets terakhir; kosong bila tidak ada masalah (otomatis)</td><td>—</td></tr>
         </tbody></table></div>
         <p class="muted" style="margin:10px 0 0">Pengaturan lain di sistem (akun, data, penugasan, inventaris, usulan, pengumuman, dll.) dapat dikelola melalui menu masing-masing.</p></div>`;
     }
@@ -852,7 +932,7 @@
     const aktifToggle = noArchive ? '' : `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="aktifOnly" ${aktif?'checked':''}> ${key==='users'?'Aktif':'Data aktif'}</label>`;
     const kondisiSelect = key==='inventaris_perangkat' ? `<select id="kondisiFilter" style="max-width:170px"><option value="">Semua kondisi</option>${['Baik','Terpasang','Rusak','Nonaktif','Cabutan'].map(k=>`<option value="${k}" ${state.kondisiFilter===k?'selected':''}>${k}</option>`).join('')}</select>` : '';
     return `${extraTop}<div class="card"><div class="toolbar"><h2>${esc(mod.label)} <span class="badge">${esc(viewLabel)}</span></h2><div class="row"><input id="searchBox" placeholder="Cari data..." value="${esc(state.search||'')}">${kondisiSelect}${aktifToggle}<button class="btn btn-ghost" id="btnSearch">Cari</button>${canCreate(key)?`<button class="btn btn-primary" id="btnNew" data-new="${key}">+ Tambah</button>`:''}</div></div>
-      <div class="table-wrap" style="overflow:auto"><table><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Aksi</th></tr></thead><tbody>${rows||'<tr><td colspan="99" class="muted">Tidak ada data.</td></tr>'}</tbody></table></div>
+      <div class="table-wrap" style="overflow:auto"><table><thead><tr>${cols.map(c=>`<th>${esc(colLabel(key,c))}</th>`).join('')}<th>Aksi</th></tr></thead><tbody>${rows||'<tr><td colspan="99" class="muted">Tidak ada data.</td></tr>'}</tbody></table></div>
       <div class="row" style="margin-top:8px"><span class="muted">Hal ${list.page}/${list.totalPages} (${list.totalItems})</span><button class="btn" id="prevPage" ${list.page<=1?'disabled':''}>Prev</button><button class="btn" id="nextPage" ${list.page>=list.totalPages?'disabled':''}>Next</button></div></div>`;
   }
 
@@ -1131,6 +1211,8 @@
     if(['pelanggan'].includes(c)) return esc(expandName(it,c) || nameOf(state.cache.pelanggan,v,v));
     if(['teknisi','ditugaskan_ke','pemohon','peninjau','aktor','dicatat_oleh','pengirim','penerima'].includes(c)) return esc(expandName(it,c) || nameOf(state.cache.users,v,v));
     if(c==='barang') return esc(expandName(it,c) || nameOf(state.cache.barang,v,v));
+    if(key==='absen_hadir' && c==='tanggal') return esc(witaDateOnly(v));
+    if(key==='absen_hadir' && c==='jam_masuk') return esc(witaTimeOnly(v)) || '<span class="muted">-</span>';
     if(c.includes('tanggal')||c==='waktu'||c==='jam_masuk'||c==='dibaca_pada'||c==='dibuat_pada'||c==='diubah_pada'||c==='diarsipkan_pada'||c==='diputuskan') return esc(witaDisplay(v));
     if(typeof v === 'object') return esc(JSON.stringify(v));
     return esc(String(v).slice(0,80));
@@ -1399,7 +1481,6 @@
       const tanggalEl = fieldEl(form,'tanggal');
       if(!statusEl || !tanggalEl || statusEl.__autoTanggal) return;
       statusEl.__autoTanggal = true;
-      const todayWita = ()=> new Date(Date.now() + 8*3600*1000).toISOString().slice(0,10);
       const apply = ()=>{ if(String(statusEl.value)==='Selesai') tanggalEl.value = todayWita(); };
       statusEl.addEventListener('change', apply);
       // if form already shows Selesai (e.g. user opened to finish), ensure date is today on next save intent
@@ -1453,28 +1534,41 @@
     const tindakan = key==='perbaikan' ? (rec.tindakan||'-') : (rec.keterangan||'-');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escH(judul)} ${escH(noNota)}</title>
       <style>
-        body{font-family:Arial,sans-serif;color:#111;margin:24px;font-size:13px}
-        .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:14px}
-        .brand{font-size:22px;font-weight:700} .muted{color:#555}
-        table{width:100%;border-collapse:collapse;margin:8px 0 14px} th,td{border:1px solid #ccc;padding:6px 8px;vertical-align:top} th{background:#f5f5f5;text-align:left}
+        :root{--ink:#16243a;--muted:#64748b;--line:#dbe4ef;--accent:#0891b2;--soft:#f5f9fc}
+        *{box-sizing:border-box}
+        body{font-family:Inter,Arial,sans-serif;color:var(--ink);margin:0;padding:28px;font-size:12.5px;line-height:1.55;background:#fff}
+        .nota{max-width:820px;margin:0 auto}
+        .header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:3px solid var(--accent);padding-bottom:14px;margin-bottom:18px}
+        .brand{font-size:22px;font-weight:800;letter-spacing:-.03em;color:var(--accent)}
+        .muted{color:var(--muted)}
+        .meta{text-align:right;display:grid;gap:2px}.meta b{font-size:15px}
+        table{width:100%;border-collapse:separate;border-spacing:0;margin:6px 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+        th,td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+        th{background:var(--soft);text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+        tr:last-child td{border-bottom:none}
         .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}
-        .box{border:1px solid #ddd;padding:10px;border-radius:6px}
-        .sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
-        .sign .line{margin-top:56px;border-top:1px solid #333;padding-top:4px}
-        @media print{ .no-print{display:none} body{margin:0} }
+        .box{border:1px solid var(--line);border-radius:9px;padding:12px 14px;background:var(--soft)}
+        .box b{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-bottom:6px}
+        .sign{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:40px;text-align:center}
+        .sign .line{margin-top:52px;border-top:1px solid #94a3b8;padding-top:6px;font-weight:600}
+        .no-print{display:flex;justify-content:flex-end;max-width:820px;margin:0 auto 16px}
+        .no-print button{border:0;border-radius:9px;background:linear-gradient(135deg,#22d3ee,#10b981);color:#04212b;font-weight:700;padding:9px 16px;cursor:pointer;box-shadow:0 8px 18px -10px rgba(8,145,178,.8)}
+        @media print{ .no-print{display:none!important} body{padding:0} }
       </style></head><body>
-      <div class="no-print" style="margin-bottom:12px"><button onclick="window.print()" style="padding:8px 14px">Cetak / Simpan PDF</button></div>
-      <div class="header"><div><div class="brand">MalaHotspot</div><div class="muted">Nota Pekerjaan</div></div><div style="text-align:right"><div style="font-size:16px;font-weight:700">${escH(judul)}</div><div>No: ${escH(noNota)}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div></div></div>
+      <div class="no-print"><button onclick="window.print()">Cetak / Simpan PDF</button></div>
+      <div class="nota">
+      <div class="header"><div><div class="brand">MalaHotspot</div><div class="muted">Nota Pekerjaan</div></div><div class="meta"><b>${escH(judul)}</b><div>No: ${escH(noNota)}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div></div></div>
       <div class="grid">
         <div class="box"><b>Pelanggan</b><div>Nama: ${escH(pel.nama||'-')}</div><div>No/WA: ${escH(pel.nowa||'-')}</div><div>SN: ${escH(pel.sn_perangkat||'-')}</div><div>Koneksi: ${escH(pel.koneksi||'-')} ${pel.vlan?(' / VLAN '+escH(pel.vlan)):''}</div><div>Lokasi: ${escH(pel.keterangan_lokasi||'-')}</div></div>
         <div class="box"><b>Pekerjaan</b><div>Teknisi: ${escH(tek.nama||tek.email||'-')}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div>${key==='perbaikan' && rec.gangguan ? `<div>Ref. Gangguan: ${escH((rec.expand&&rec.expand.gangguan&&rec.expand.gangguan.keluhan)||rec.gangguan)}</div>`:''}</div>
       </div>
       <div class="box" style="margin-bottom:12px"><b>${key==='perbaikan'?'Tindakan':'Keterangan'}</b><div style="margin-top:4px;white-space:pre-wrap">${escH(tindakan)}</div></div>
-      <b>Perangkat</b>
+      <h4>Perangkat</h4>
       <table><thead><tr><th>Perangkat</th><th>Tipe</th><th>SN/Serial</th></tr></thead><tbody>${devRows || '<tr><td colspan="3" class="muted">-</td></tr>'}</tbody></table>
-      <b>Material / Pemakaian</b>
+      <h4>Material / Pemakaian</h4>
       <table><thead><tr><th>Barang</th><th style="width:120px">Jumlah</th><th>Keterangan</th></tr></thead><tbody>${matRows || '<tr><td colspan="3" class="muted">-</td></tr>'}</tbody></table>
       <div class="sign"><div><div>Pelanggan</div><div class="line">${escH(pel.nama||'')}</div></div><div><div>Teknisi</div><div class="line">${escH(tek.nama||tek.email||'')}</div></div></div>
+      </div>
       <script>window.onload=()=>{ setTimeout(()=>{ try{window.print()}catch(e){} }, 250); };</script>
       </body></html>`;
     const w = window.open('', '_blank');
@@ -1591,7 +1685,7 @@
     msgForm&&(msgForm.onsubmit=async(ev)=>{ ev.preventDefault(); const form=ev.target; if(!validateAndShow(form,'pesan_langsung',true)) return; const submitBtn=form.querySelector('button[type="submit"]'); await withSubmitState(form,submitBtn,async()=>{ try{ const fd=new FormData(form); fd.set('pengirim',me().id); const ids=[me().id,fd.get('penerima')].filter(Boolean).sort(); fd.set('percakapan',ids.join('__')); await compressFormDataFiles(fd); await pb.collection('pesan_langsung').create(fd); toast('Pesan terkirim'); render(); }catch(e){handleSubmitError(e,form);} }); });
     const izinForm=$('#izinForm');
     if(izinForm) attachValidation(izinForm,'absen_izin',true);
-    izinForm&&(izinForm.onsubmit=async(ev)=>{ ev.preventDefault(); const form=ev.target; if(!validateAndShow(form,'absen_izin',true)) return; const submitBtn=form.querySelector('button[type="submit"]'); await withSubmitState(form,submitBtn,async()=>{ try{ const fd=new FormData(form); await pb.collection('absen_hadir').create({teknisi:me().id, tanggal:new Date().toISOString().slice(0,10), keterangan:fd.get('keterangan'), alasan:fd.get('alasan'), metode:'Mandiri', dicatat_oleh:me().id, jam_masuk:new Date().toISOString()}); toast('Izin/Sakit berhasil dicatat'); }catch(e){handleSubmitError(e,form);} }); });
+    izinForm&&(izinForm.onsubmit=async(ev)=>{ ev.preventDefault(); const form=ev.target; if(!validateAndShow(form,'absen_izin',true)) return; const submitBtn=form.querySelector('button[type="submit"]'); await withSubmitState(form,submitBtn,async()=>{ try{ const fd=new FormData(form); await pb.collection('absen_hadir').create({teknisi:me().id, tanggal:fd.get('tanggal') || todayWita(), keterangan:fd.get('keterangan'), alasan:fd.get('alasan'), metode:'Mandiri', dicatat_oleh:me().id, jam_masuk:new Date().toISOString()}); toast('Izin/Sakit berhasil dicatat'); }catch(e){handleSubmitError(e,form);} }); });
     $('#genQr')&&($('#genQr').onclick=loadQr); $('#refreshToday')&&($('#refreshToday').onclick=loadTodayAbs); $('#scanQrBtn')&&($('#scanQrBtn').onclick=scanQr); if($('#todayAbs')) loadTodayAbs();
     $('#enableBrowserNotif')&&($('#enableBrowserNotif').onclick=async()=>{ const ok=await ensureNotifyPermission(); toast(ok?'Notifikasi browser aktif':'Izin notifikasi ditolak/tidak tersedia'); });
     $('#syncSheetsNow')&&($('#syncSheetsNow').onclick=async()=>{
@@ -1726,7 +1820,7 @@
 
   function prefillNewForm(key,form){
     if(!form) return;
-    const today=new Date().toISOString().slice(0,10);
+    const today=todayWita();
     const setVal=(name,val,force=false)=>{ const el=fieldEl(form,name); if(el && (force || !el.value)) el.value=val; };
     if(['pemasangan','perbaikan','mutasi_inventaris','absen_hadir'].includes(key)) setVal('tanggal',today);
     const pre = state.newPrefill && state.newPrefill.key===key ? state.newPrefill.data : null;
@@ -1901,7 +1995,7 @@
       }
     }
     if(key==='mutasi_inventaris' && isNew){ set('dicatat_oleh', me().id); }
-    if(key==='absen_hadir' && isNew){ if(!fd.get('teknisi')) set('teknisi', me().id); set('dicatat_oleh', me().id); if(!fd.get('jam_masuk')) set('jam_masuk', new Date().toISOString()); if(!fd.get('tanggal')) set('tanggal', new Date().toISOString().slice(0,10)); }
+    if(key==='absen_hadir' && isNew){ if(!fd.get('teknisi')) set('teknisi', me().id); set('dicatat_oleh', me().id); if(!fd.get('jam_masuk')) set('jam_masuk', new Date().toISOString()); if(!fd.get('tanggal')) set('tanggal', todayWita()); }
     if(key==='pesan_langsung' && isNew){ set('pengirim', me().id); const ids=[me().id, fd.get('penerima')].filter(Boolean).sort(); set('percakapan', ids.join('__')); }
     if(key==='pengumuman' && isNew){ set('pembuat', me().id); if(!hasFile) body.diarsipkan=false; else body.set('diarsipkan','false'); }
     if(key==='usulan_perubahan' && isNew){ set('pemohon', me().id); set('status', 'Menunggu'); }
@@ -1923,7 +2017,7 @@
       clearTimeout(qrTimer); qrTimer=setTimeout(()=>{ if(state.view==='qr_absen' && isAdmin()) loadQr(); }, Math.max(5,(d.expires_in||30))*1000);
     }catch(e){ toast(errorText(e),{type:'error'}); }
   }
-  async function loadTodayAbs(){ try{ const d=await pb.request('/api/absen/today'); $('#todayAbs').innerHTML = d.items.length? `<div class="table-wrap"><table><tr><th>Teknisi</th><th>Ket</th><th>Metode</th><th>Jam</th></tr>${d.items.map(i=>`<tr><td>${esc(nameOf(state.cache.users,i.teknisi,i.teknisi))}</td><td>${esc(i.keterangan)}</td><td>${esc(i.metode)}</td><td>${esc(witaDisplay(i.jam_masuk))}</td></tr>`).join('')}</table></div>`:'<div class="muted">Belum ada absen hari ini.</div>'; }catch(e){ $('#todayAbs') && ($('#todayAbs').innerHTML=`<div class="muted">${esc(e.message)}</div>`); } clearTimeout(todayTimer); if(state.view==='qr_absen' && isAdmin()) todayTimer=setTimeout(loadTodayAbs,10000); }
+  async function loadTodayAbs(){ try{ const d=await pb.request('/api/absen/today'); $('#todayAbs').innerHTML = d.items.length? `<div class="table-wrap"><table><tr><th>Teknisi</th><th>Ket</th><th>Metode</th><th>Jam (WITA)</th></tr>${d.items.map(i=>`<tr><td>${esc(nameOf(state.cache.users,i.teknisi,i.teknisi))}</td><td>${esc(i.keterangan)}</td><td>${esc(i.metode)}</td><td>${esc(witaTimeOnly(i.jam_masuk))}${i.jam_masuk?' WITA':''}</td></tr>`).join('')}</table></div>`:'<div class="muted">Belum ada absen hari ini.</div>'; }catch(e){ $('#todayAbs') && ($('#todayAbs').innerHTML=`<div class="muted">${esc(e.message)}</div>`); } clearTimeout(todayTimer); if(state.view==='qr_absen' && isAdmin()) todayTimer=setTimeout(loadTodayAbs,10000); }
   async function scanQr(){ const video=$('#qrVideo'), msg=$('#scanMsg'); msg.textContent=''; if(!('BarcodeDetector' in window) || !navigator.mediaDevices){ msg.textContent='BarcodeDetector/kamera tidak tersedia. Gunakan kamera HP.'; return; } try{ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); video.srcObject=stream; video.style.display='block'; await video.play(); const det=new BarcodeDetector({formats:['qr_code']}); const tick=async()=>{ if(video.readyState>=2){ const codes=await det.detect(video); if(codes&&codes[0]){ const token=codes[0].rawValue; stream.getTracks().forEach(t=>t.stop()); video.style.display='none'; try{ await pb.request('/api/absen/scan',{method:'POST',body:{token}}); toast('Absen QR berhasil'); msg.textContent='Absen tercatat.'; }catch(e){ toast(e.message); msg.textContent=e.message; } return; } } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }catch(e){ msg.textContent='Gagal akses kamera: '+e.message; } }
 
   // Realtime notifications + polling fallback
