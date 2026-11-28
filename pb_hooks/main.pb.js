@@ -238,7 +238,7 @@ onRecordAfterUpdateSuccess((e) => {
   e.next();
 });
 
-routerAdd('POST', '/api/perangkat/:id/cabut', (e) => {
+routerAdd('POST', '/api/perangkat/{id}/cabut', (e) => {
   try {
     const auth = e.auth;
     if (!auth) return e.json(401, { message: 'Autentikasi diperlukan' });

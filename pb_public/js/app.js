@@ -842,7 +842,11 @@
       return '';
     })();
     let list={items:[],page:1,totalPages:1,totalItems:0}; try{ list=await pb.collection(key).getList(state.page||1,50,{filter, sort, ...(expand?{expand}:{})});}catch(e){ return `<div class="card"><h2>${esc(mod.label)}</h2><div class="error">${esc(e.message)}</div></div>`; }
-    const cols=mod.cols; const rows=list.items.map(it=>`<tr>${cols.map(c=>`<td>${cell(key,c,it)}</td>`).join('')}<td><button class="btn" data-open="${key}:${it.id}">Buka</button></td></tr>`).join('');
+    const cols=mod.cols; const rows=list.items.map(it=>{
+      const ambil=(key==='layanan_gangguan' && isTeknisi() && !it.ditugaskan_ke && !it.diarsipkan)
+        ? `<button class="btn" data-ambil-gangguan="${esc(it.id)}">Ambil Tugas</button> ` : '';
+      return `<tr>${cols.map(c=>`<td>${cell(key,c,it)}</td>`).join('')}<td>${ambil}<button class="btn" data-open="${key}:${it.id}">Buka</button></td></tr>`;
+    }).join('');
     let viewLabel = key==='users' ? (aktif?'Akun aktif':'Akun nonaktif') : (noArchive ? 'Semua data' : (aktif?'Data aktif':'Data nonaktif'));
     if(key==='inventaris_perangkat' && state.kondisiFilter) viewLabel += ` · ${state.kondisiFilter}`;
     let extraTop = '';
@@ -953,7 +957,9 @@
       extra = `<div class="card" style="margin-top:8px"><h3>Aksi Usulan</h3>${isAdmin() && st==='Menunggu'?`<label>Nilai usulan (JSON, untuk "Ubah lalu setujui")</label><textarea id="uNilai" rows="4">${esc(typeof rec.nilai_usulan==='string'?rec.nilai_usulan:JSON.stringify(rec.nilai_usulan||{},null,2))}</textarea><div class="row" style="margin-top:8px"><button class="btn" id="uApprove">Setujui</button><button class="btn" id="uApproveEdit">Ubah lalu Setujui</button><button class="btn" id="uReject">Tolak</button></div>`:''}${mine && st==='Menunggu'?`<div class="row" style="margin-top:8px"><button class="btn" id="uWithdraw">Tarik Usulan Saya</button></div>`:''}<div id="uMsg" class="muted"></div></div>`;
     }
     if(key==='layanan_gangguan' && rec && rec.id){
-      extra += `<div class="card" style="margin-top:8px"><h3>Tindak Lanjut</h3><p class="muted" style="margin-top:-2px">Gangguan ini adalah pencatatan/notice. Buat Perbaikan untuk menindaklanjuti.</p><div class="row"><button class="btn btn-primary" id="buatPerbaikanDariGangguan">Buat Perbaikan</button></div></div>`;
+      const diambil=!!rec.ditugaskan_ke;
+      const saya=diambil && rec.ditugaskan_ke===me().id;
+      extra += `<div class="card" style="margin-top:8px"><h3>Tindak Lanjut</h3><p class="muted" style="margin-top:-2px">Gangguan adalah notice. Teknisi mengambil tugas lewat tombol di bawah; Perbaikan dibuat otomatis dan muncul di menu Perbaikan.</p><div class="row">${isTeknisi() && !diambil ? `<button class="btn btn-primary" id="ambilGangguan">Ambil Tugas</button>`:''}${saya?'<span class="badge">Tugas diambil Anda</span>':''}<button class="btn" id="buatPerbaikanDariGangguan">Buka/Buat Perbaikan</button></div></div>`;
     }
     if((key==='pemasangan' || key==='perbaikan') && rec && rec.id && (isAdmin() || isTeknisi())){
       await loadCache();
@@ -1328,7 +1334,7 @@
     let note='';
     if(key==='mutasi_inventaris') note='<p class="muted">Stok sebelum/sesudah dihitung otomatis. Untuk Penyesuaian, isi <b>selisih</b>: sistem 10 dan hasil hitung 8 berarti Kurang 2, bukan 8.</p>';
     if(key==='inventaris_non_perangkat') note='<p class="muted">Stok awal 0. Stok hanya bertambah lewat Mutasi Inventaris jenis Pengadaan.</p>';
-    if(key==='layanan_gangguan') note='<p class="muted">Gangguan dicatat sebagai <b>notice/laporan</b>. Tindak lanjut dilakukan dengan membuat <b>Perbaikan</b> dari detail gangguan ini.</p>';
+    if(key==='layanan_gangguan') note='<p class="muted">Gangguan dicatat sebagai <b>notice/laporan</b>. Teknisi mengambil tugas dari menu Gangguan; setelah diambil, <b>Perbaikan</b> dibuat otomatis.</p>';
     if(key==='pemasangan' || key==='perbaikan') note='<p class="muted">Saat status Selesai, perangkat terpilih otomatis menjadi Terpasang di lokasi pelanggan. Perangkat yang sudah terpasang di pelanggan lain akan ditolak.</p>';
     if(key==='pengaturan') note='<p class="muted">Isi <b>Nilai</b> dalam format JSON. Contoh: angka <code>30</code>, teks <code>"23:59"</code>. Perubahan kunci sistem dapat memengaruhi perilaku aplikasi.</p>';
     return note+(map[key]||[]).join('')+`<div class="form-actions" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Simpan</button></div>`;
@@ -1586,6 +1592,19 @@
     }catch(e){ toast(errorText(e),{type:'error'}); }
   }
 
+  async function ambilGangguan(id){
+    if(!id) return;
+    if(!confirm('Ambil gangguan ini sebagai tugas? Status menjadi Ditindaklanjuti dan Perbaikan dibuat otomatis.')) return;
+    try{
+      const r=await pb.request('/api/gangguan/'+encodeURIComponent(id)+'/ambil',{method:'POST'});
+      toast('Tugas diambil. Perbaikan otomatis dibuat.');
+      state.cache={};
+      if(r && r.perbaikan){ state.view='perbaikan'; state.detail=r.perbaikan; }
+      else { state.view='layanan_gangguan'; state.detail=id; }
+      render();
+    }catch(e){ toast(errorText(e),{type:'error'}); }
+  }
+
   function initInvNoHelper(form){
     if(!form) return;
     const seri = form.querySelector('[name="no_seri_inv"]');
@@ -1627,7 +1646,16 @@
     $('#cabutBtn')&&($('#cabutBtn').onclick=()=>cabutDevice(state.detail));
     $$('[data-cabut]').forEach(b=>b.onclick=()=>cabutDevice(b.dataset.cabut));
     $('#cetakBtn')&&($('#cetakBtn').onclick=async()=>{ try{ const k=state.view,id=state.detail; const rec=await pb.collection(k).getOne(id,{expand:'pelanggan,teknisi,ditugaskan_ke,perangkat,gangguan'}); printInvoice(k, rec); }catch(e){toast(errorText(e),{type:'error'});} });
-    $('#buatPerbaikanDariGangguan')&&($('#buatPerbaikanDariGangguan').onclick=async()=>{ try{ const id=state.detail; const rec=await pb.collection('layanan_gangguan').getOne(id); state.newPrefill={key:'perbaikan', data:{gangguan:id, pelanggan:rec.pelanggan||'', tindakan: rec.keluhan ? `Tindak lanjut gangguan: ${rec.keluhan}` : ''}}; await openNew('perbaikan'); }catch(e){toast(errorText(e),{type:'error'});} });
+    $('#ambilGangguan')&&($('#ambilGangguan').onclick=()=>ambilGangguan(state.detail));
+    $$('[data-ambil-gangguan]').forEach(b=>b.onclick=()=>ambilGangguan(b.dataset.ambilGangguan));
+    $('#buatPerbaikanDariGangguan')&&($('#buatPerbaikanDariGangguan').onclick=async()=>{ try{
+      const id=state.detail;
+      const ada=await pb.collection('perbaikan').getList(1,1,{filter:`gangguan = "${id}" && diarsipkan = false`});
+      if(ada.items && ada.items.length){ state.view='perbaikan'; state.detail=ada.items[0].id; render(); return; }
+      const rec=await pb.collection('layanan_gangguan').getOne(id);
+      state.newPrefill={key:'perbaikan', data:{gangguan:id, pelanggan:rec.pelanggan||'', tindakan: rec.keluhan ? `Tindak lanjut gangguan: ${rec.keluhan}` : ''}};
+      await openNew('perbaikan');
+    }catch(e){toast(errorText(e),{type:'error'});} });
     initMaterialEditor();
     initBarangNameHelper($('#editForm')||$('#newForm'), state.view);
     initQuickPelanggan($('#editForm')||$('#newForm'));

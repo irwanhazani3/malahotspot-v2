@@ -25,6 +25,9 @@ Sudah berjalan dan diuji:
   baris material duplikat dijumlahkan lebih dulu.
 - Perangkat tugas otomatis menjadi `Terpasang` beserta lokasi pelanggan; SN
   perangkat unik dan perangkat yang sudah terpasang di pelanggan lain ditolak.
+- Gangguan dicatat sebagai notice. Teknisi mengambil tugas dari menu Gangguan;
+  status gangguan menjadi `Ditindaklanjuti` dan Perbaikan dibuat otomatis
+  (idempoten, satu Perbaikan per gangguan).
 - Absen lewat QR, tugas, dan mandiri; maksimal satu absen per teknisi per hari
   (WITA), tanggal date-only dan jam `HH:MM WITA` di web maupun Sheets.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.

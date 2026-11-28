@@ -15,7 +15,7 @@ onRecordCreateRequest((e)=>{
   e.next();
 });
 
-routerAdd('POST', '/api/usulan/:id/decide', (e) => {
+routerAdd('POST', '/api/usulan/{id}/decide', (e) => {
   try{
     const { isAdmin, log } = require(__hooks + '/lib/proposal.js');
     if(!isAdmin(e)) return e.json(403,{message:'Hanya admin'});
@@ -57,7 +57,7 @@ routerAdd('POST', '/api/usulan/:id/decide', (e) => {
   }catch(err){ console.log('[usulan decide]', err); return e.json(500,{message:'Gagal memproses usulan'}); }
 });
 
-routerAdd('POST', '/api/usulan/:id/withdraw', (e) => {
+routerAdd('POST', '/api/usulan/{id}/withdraw', (e) => {
   try{
     const { log } = require(__hooks + '/lib/proposal.js');
     if(!e.auth) return e.json(401,{message:'Harus login'});
