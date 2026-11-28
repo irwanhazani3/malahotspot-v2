@@ -21,6 +21,7 @@ function perbaikanData(g, teknisi) {
     pelanggan: val(g, 'pelanggan'),
     tanggal: witaToday(),
     teknisi: teknisi || val(g, 'ditugaskan_ke'),
+    teknisi_pendamping: val(g, 'teknisi_pendamping'),
     tindakan: keluhan ? `Tindak lanjut gangguan: ${keluhan}` : 'Tindak lanjut gangguan',
     status: 'Diproses'
   };

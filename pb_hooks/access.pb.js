@@ -2,9 +2,10 @@
 
 onRecordCreateRequest((e) => {
   try {
-    if (e.auth && e.auth.getBool('aktif') === false) throw new ForbiddenError('Akun nonaktif');
+    const { authNonaktif, isAdminAuth } = require(__hooks + '/lib/auth_access.js');
+    if (authNonaktif(e.auth)) throw new ForbiddenError('Akun nonaktif');
     const name = e.collection ? e.collection.name : '';
-    const admin = !!(e.auth && e.auth.getString('role') === 'admin');
+    const admin = isAdminAuth(e.auth);
     const uid = e.auth ? e.auth.id : '';
     if (name === 'mutasi_inventaris') {
       const jenis = e.record.getString('jenis');
@@ -12,9 +13,11 @@ onRecordCreateRequest((e) => {
     }
     if (name === 'layanan_gangguan' || name === 'pemasangan') {
       if (!admin && e.record.getString('ditugaskan_ke')) throw new ForbiddenError('Penugasan hanya oleh admin');
+      if (!admin && e.record.getString('teknisi_pendamping')) throw new ForbiddenError('Partner hanya dapat ditetapkan teknisi utama/admin');
     }
     if (name === 'perbaikan') {
       if (!admin && e.record.getString('teknisi') && e.record.getString('teknisi') !== uid) throw new ForbiddenError('Teknisi ditentukan otomatis/admin');
+      if (!admin && e.record.getString('teknisi_pendamping') && e.record.getString('teknisi') !== uid) throw new ForbiddenError('Partner hanya dapat ditetapkan teknisi utama/admin');
     }
   } catch (err) {
     if (err instanceof ForbiddenError || err instanceof BadRequestError) throw err;
@@ -25,31 +28,38 @@ onRecordCreateRequest((e) => {
 
 onRecordUpdateRequest((e) => {
   try {
-    if (e.auth && e.auth.getBool('aktif') === false) throw new ForbiddenError('Akun nonaktif');
+    const { authNonaktif, isAdminAuth } = require(__hooks + '/lib/auth_access.js');
+    if (authNonaktif(e.auth)) throw new ForbiddenError('Akun nonaktif');
     const name = e.collection ? e.collection.name : '';
-    const admin = !!(e.auth && e.auth.getString('role') === 'admin');
+    const admin = isAdminAuth(e.auth);
     const uid = e.auth ? e.auth.id : '';
     if (name === 'riwayat') throw new ForbiddenError('Riwayat tidak dapat diubah');
 
     if (name === 'layanan_gangguan' || name === 'pemasangan') {
       const oldA = e.record.original().getString('ditugaskan_ke');
       const newA = e.record.getString('ditugaskan_ke');
+      const oldP = e.record.original().getString('teknisi_pendamping');
+      const newP = e.record.getString('teknisi_pendamping');
       if (oldA !== newA && !admin) throw new ForbiddenError('Penugasan hanya oleh admin');
+      if (oldP !== newP && !admin && oldA !== uid) throw new ForbiddenError('Partner hanya diubah teknisi utama/admin');
       if (!admin) {
-        if (!oldA || oldA !== uid) throw new ForbiddenError('Hanya teknisi yang ditugaskan');
+        if (uid !== oldA && uid !== oldP) throw new ForbiddenError('Hanya teknisi yang ditugaskan');
         if (name === 'pemasangan') {
-          const oldP = e.record.original().getString('pelanggan');
-          const newP = e.record.getString('pelanggan');
-          if (oldP !== newP) throw new ForbiddenError('Pelanggan tidak dapat diubah langsung oleh teknisi. Ajukan usulan perubahan untuk persetujuan admin.');
+          const oldPel = e.record.original().getString('pelanggan');
+          const newPel = e.record.getString('pelanggan');
+          if (oldPel !== newPel) throw new ForbiddenError('Pelanggan tidak dapat diubah langsung oleh teknisi. Ajukan usulan perubahan untuk persetujuan admin.');
         }
       }
     }
     if (name === 'perbaikan') {
       const oldT = e.record.original().getString('teknisi');
       const newT = e.record.getString('teknisi');
+      const oldP = e.record.original().getString('teknisi_pendamping');
+      const newP = e.record.getString('teknisi_pendamping');
       if (oldT !== newT && !admin) throw new ForbiddenError('Teknisi hanya diubah admin');
+      if (oldP !== newP && !admin && oldT !== uid) throw new ForbiddenError('Partner hanya diubah teknisi utama/admin');
       if (!admin) {
-        if (!oldT || oldT !== uid) throw new ForbiddenError('Hanya teknisi terkait');
+        if (uid !== oldT && uid !== oldP) throw new ForbiddenError('Hanya teknisi terkait');
       }
     }
     if (['pelanggan', 'inventaris_perangkat', 'inventaris_non_perangkat'].includes(name)) {
@@ -76,8 +86,9 @@ onRecordDeleteRequest((e) => {
   const name = e.collection ? e.collection.name : '';
   if (['komentar_tugas', 'pesan_langsung', 'pengumuman'].includes(name)) { e.next(); return; }
   try {
-    if (e.auth && e.auth.getBool('aktif') === false) throw new ForbiddenError('Akun nonaktif');
-    const admin = !!(e.auth && e.auth.getString('role') === 'admin');
+    const { authNonaktif, isAdminAuth } = require(__hooks + '/lib/auth_access.js');
+    if (authNonaktif(e.auth)) throw new ForbiddenError('Akun nonaktif');
+    const admin = isAdminAuth(e.auth);
     if (!admin) throw new ForbiddenError('Hapus/arsip hanya admin');
   } catch (err) {
     if (err instanceof ForbiddenError || err instanceof BadRequestError) throw err;

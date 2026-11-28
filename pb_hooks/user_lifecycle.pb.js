@@ -36,9 +36,9 @@ onRecordUpdateRequest((e) => {
     if (oldAktif === true && newAktif === false) {
       const uid = e.record.id;
       let g = 0, p = 0, r = 0;
-      try { g = e.app.findRecordsByFilter('layanan_gangguan', `ditugaskan_ke = "${uid}" && diarsipkan = false`, '', 200, 0).length; } catch(err){}
-      try { p = e.app.findRecordsByFilter('pemasangan', `ditugaskan_ke = "${uid}" && diarsipkan = false`, '', 200, 0).length; } catch(err){}
-      try { r = e.app.findRecordsByFilter('perbaikan', `teknisi = "${uid}" && diarsipkan = false`, '', 200, 0).length; } catch(err){}
+      try { g = e.app.findRecordsByFilter('layanan_gangguan', `(ditugaskan_ke = "${uid}" || teknisi_pendamping = "${uid}") && diarsipkan = false`, '', 200, 0).length; } catch(err){}
+      try { p = e.app.findRecordsByFilter('pemasangan', `(ditugaskan_ke = "${uid}" || teknisi_pendamping = "${uid}") && diarsipkan = false`, '', 200, 0).length; } catch(err){}
+      try { r = e.app.findRecordsByFilter('perbaikan', `(teknisi = "${uid}" || teknisi_pendamping = "${uid}") && diarsipkan = false`, '', 200, 0).length; } catch(err){}
       if (g > 0 || p > 0 || r > 0) {
         throw new BadRequestError(`Nonaktifkan gagal: masih ada penugasan aktif (gangguan:${g}, pemasangan:${p}, perbaikan:${r}). Pindahkan atau kosongkan terlebih dahulu.`);
       }

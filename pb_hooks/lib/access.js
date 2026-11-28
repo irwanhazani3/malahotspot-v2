@@ -5,9 +5,9 @@ module.exports = {
     if(!auth) return false;
     if(auth.getString('role') === 'admin') return true;
     try{
+      const { isParticipant } = require('./task_partner.js');
       const rec = app.findRecordById(modul, refId);
-      if(modul === 'perbaikan') return rec.getString('teknisi') === auth.id;
-      return rec.getString('ditugaskan_ke') === auth.id;
+      return isParticipant(rec, modul, auth.id);
     }catch(e){ return false; }
   }
 };

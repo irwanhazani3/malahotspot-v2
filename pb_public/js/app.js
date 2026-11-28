@@ -28,6 +28,11 @@
   function me(){ return pb.authStore.model; }
   function isAdmin(){ return me() && me().role==='admin'; }
   function isTeknisi(){ return me() && me().role==='teknisi'; }
+  // Filter tugas milik teknisi utama ATAU partner.
+  function taskPartnerFilter(col,uid){
+    const f = col==='perbaikan' ? 'teknisi' : 'ditugaskan_ke';
+    return `((${f} = "${uid}") || (teknisi_pendamping = "${uid}")) && diarsipkan = false`;
+  }
   async function ensureAuth(){ if(!pb.isValid) return false; try{ await pb.authRefresh(); return true; }catch{ pb.clear(); return false; } }
   async function loadCache(){
     try{
@@ -42,7 +47,7 @@
 
   const FIELD_LABELS = {
     nama:'Nama', nowa:'Nomor HP/WA', sn_perangkat:'SN Perangkat', koneksi:'Koneksi', vlan:'VLAN',
-    teknisi:'Teknisi', link_maps:'Link Maps', keterangan_lokasi:'Keterangan Lokasi', foto_rumah:'Foto Rumah',
+    teknisi:'Teknisi', teknisi_pendamping:'Teknisi Pendamping', link_maps:'Link Maps', keterangan_lokasi:'Keterangan Lokasi', foto_rumah:'Foto Rumah',
     pelanggan:'Pelanggan', keluhan:'Keluhan', status:'Status', ditugaskan_ke:'Ditugaskan ke',
     gangguan:'Gangguan', tanggal:'Tanggal', tindakan:'Tindakan', perangkat:'Perangkat',
     jam_masuk:'Jam (WITA)', keterangan:'Keterangan', alasan:'Alasan', metode:'Metode',
@@ -310,9 +315,9 @@
   const MODULES = [
     {key:'users', label:'Akun', admin:true, cols:['nama','email','role','telepon','aktif']},
     {key:'pelanggan', label:'Pelanggan', cols:['nama','nowa','keterangan_lokasi','sn_perangkat']},
-    {key:'layanan_gangguan', label:'Gangguan', cols:['pelanggan','keluhan','status','ditugaskan_ke'], task:true},
-    {key:'perbaikan', label:'Perbaikan', cols:['pelanggan','tanggal','status','teknisi','tindakan'], task:true},
-    {key:'pemasangan', label:'Pemasangan', cols:['pelanggan','tanggal','status','ditugaskan_ke'], task:true},
+    {key:'layanan_gangguan', label:'Gangguan', cols:['pelanggan','keluhan','status','ditugaskan_ke','teknisi_pendamping'], task:true},
+    {key:'perbaikan', label:'Perbaikan', cols:['pelanggan','tanggal','status','teknisi','teknisi_pendamping','tindakan'], task:true},
+    {key:'pemasangan', label:'Pemasangan', cols:['pelanggan','tanggal','status','ditugaskan_ke','teknisi_pendamping'], task:true},
     {key:'absen_hadir', label:'Absen', cols:['teknisi','tanggal','jam_masuk','keterangan','metode']},
     {key:'inventaris_perangkat', label:'Inv. Perangkat', cols:['no_inv','nama','tipe','sn_serial','kondisi','lokasi_pemegang']},
     {key:'inventaris_non_perangkat', label:'Inv. Non Perangkat', cols:['nama_barang','satuan','stok','stok_minimum']},
@@ -555,9 +560,9 @@
 
     try{
       const [g,p,rp] = await Promise.all([
-        pb.collection('layanan_gangguan').getList(1,5,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`, sort:'-diubah_pada', expand:'pelanggan'}),
-        pb.collection('pemasangan').getList(1,5,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`, sort:'-diubah_pada', expand:'pelanggan'}),
-        pb.collection('perbaikan').getList(1,5,{filter:`teknisi = "${uid}" && diarsipkan = false`, sort:'-diubah_pada', expand:'pelanggan'})
+        pb.collection('layanan_gangguan').getList(1,5,{filter:taskPartnerFilter('layanan_gangguan',uid), sort:'-diubah_pada', expand:'pelanggan'}),
+        pb.collection('pemasangan').getList(1,5,{filter:taskPartnerFilter('pemasangan',uid), sort:'-diubah_pada', expand:'pelanggan'}),
+        pb.collection('perbaikan').getList(1,5,{filter:taskPartnerFilter('perbaikan',uid), sort:'-diubah_pada', expand:'pelanggan'})
       ]);
       const rows = []
         .concat((g.items||[]).map(it=>({col:'layanan_gangguan', label:'Gangguan', it})))
@@ -604,7 +609,7 @@
     const uid=me().id; let html='<div class="card"><h2>Tugas Saya</h2></div>';
     for(const [col,label,field] of [['layanan_gangguan','Layanan Gangguan','ditugaskan_ke'],['pemasangan','Pemasangan','ditugaskan_ke'],['perbaikan','Perbaikan','teknisi']]){
       try{
-        const r=await pb.collection(col).getList(1,50,{filter:`${field} = "${uid}" && diarsipkan = false`, sort:'-diubah_pada', expand:'pelanggan'});
+        const r=await pb.collection(col).getList(1,50,{filter:taskPartnerFilter(col,uid), sort:'-diubah_pada', expand:'pelanggan'});
         html+=`<div class="card"><h3>${label}</h3>`+(r.items.length?`<div class="table-wrap"><table><tr><th>Pelanggan</th><th>Status</th><th>Info</th><th></th></tr>${r.items.map(it=>{
           const pelanggan = expandName(it,'pelanggan') || nameOf(state.cache.pelanggan, it.pelanggan, it.pelanggan||'-');
           const info = it.keluhan || it.tindakan || '-';
@@ -816,9 +821,9 @@
       const smap = {
         users:['id','nama','email','telepon','role'],
         pelanggan:['id','nama','nowa','sn_perangkat','koneksi','vlan','keterangan_lokasi','teknisi.nama'],
-        layanan_gangguan:['id','keluhan','status','pelanggan.nama','ditugaskan_ke.nama'],
-        perbaikan:['id','tindakan','status','pelanggan.nama','teknisi.nama'],
-        pemasangan:['id','status','pelanggan.nama','ditugaskan_ke.nama'],
+        layanan_gangguan:['id','keluhan','status','pelanggan.nama','ditugaskan_ke.nama','teknisi_pendamping.nama'],
+        perbaikan:['id','tindakan','status','pelanggan.nama','teknisi.nama','teknisi_pendamping.nama'],
+        pemasangan:['id','status','pelanggan.nama','ditugaskan_ke.nama','teknisi_pendamping.nama'],
         absen_hadir:['id','keterangan','metode','alasan','teknisi.nama'],
         inventaris_perangkat:['id','no_inv','no_seri_inv','nama','tipe','sn_serial','kondisi','lokasi_pemegang'],
         inventaris_non_perangkat:['id','nama_barang','keterangan','satuan'],
@@ -834,7 +839,7 @@
     }
     const sort = key==='users' ? '-created' : (key==='riwayat' ? '-waktu' : (key==='pengaturan' ? '-diubah_pada' : '-dibuat_pada'));
     const expand = (()=>{
-      if(['layanan_gangguan','pemasangan','perbaikan'].includes(key)) return 'pelanggan,teknisi,ditugaskan_ke';
+      if(['layanan_gangguan','pemasangan','perbaikan'].includes(key)) return 'pelanggan,teknisi,ditugaskan_ke,teknisi_pendamping';
       if(key==='absen_hadir') return 'teknisi,dicatat_oleh';
       if(key==='mutasi_inventaris') return 'barang,dicatat_oleh';
       if(key==='usulan_perubahan') return 'pemohon,peninjau';
@@ -942,7 +947,7 @@
 
   async function detailView(key,id){
     const expand = (()=>{
-      if(['layanan_gangguan','pemasangan','perbaikan'].includes(key)) return 'pelanggan,teknisi,ditugaskan_ke';
+      if(['layanan_gangguan','pemasangan','perbaikan'].includes(key)) return 'pelanggan,teknisi,ditugaskan_ke,teknisi_pendamping';
       if(key==='absen_hadir') return 'teknisi,dicatat_oleh';
       if(key==='mutasi_inventaris') return 'barang,dicatat_oleh';
       if(key==='usulan_perubahan') return 'pemohon,peninjau';
@@ -985,9 +990,9 @@
     if(key==='users' && isAdmin()){
       try{
         const [g,p,rp] = await Promise.all([
-          pb.collection('layanan_gangguan').getList(1,50,{filter:`ditugaskan_ke = "${id}" && diarsipkan = false`}),
-          pb.collection('pemasangan').getList(1,50,{filter:`ditugaskan_ke = "${id}" && diarsipkan = false`}),
-          pb.collection('perbaikan').getList(1,50,{filter:`teknisi = "${id}" && diarsipkan = false`})
+          pb.collection('layanan_gangguan').getList(1,50,{filter:taskPartnerFilter('layanan_gangguan',id)}),
+          pb.collection('pemasangan').getList(1,50,{filter:taskPartnerFilter('pemasangan',id)}),
+          pb.collection('perbaikan').getList(1,50,{filter:taskPartnerFilter('perbaikan',id)})
         ]);
         const rows = [
           ...g.items.map(x=>({modul:'Gangguan', id:x.id, status:x.status, info:x.keluhan||''})),
@@ -1160,22 +1165,26 @@
     } else if(key === 'layanan_gangguan'){
       const pel = expandName(rec,'pelanggan') || nameOf(state.cache.pelanggan, rec.pelanggan, rec.pelanggan||'-');
       const tek = nameOf(state.cache.users, rec.ditugaskan_ke, rec.ditugaskan_ke||'-');
+      const pend = expandName(rec,'teknisi_pendamping') || nameOf(state.cache.users, rec.teknisi_pendamping, rec.teknisi_pendamping||'-');
       infoHtml = `<div style="margin-bottom:12px">${infoCard([
         ['Pelanggan', pel],
         ['Keluhan', rec.keluhan],
         ['Status', rec.status],
         ['Ditugaskan ke', tek],
+        ['Teknisi Pendamping', pend],
         ['Dibuat', witaDisplay(rec.dibuat_pada)],
         ['Diperbarui', witaDisplay(rec.diubah_pada)],
       ])}</div>`;
     } else if(key === 'perbaikan'){
       const pel = expandName(rec,'pelanggan') || nameOf(state.cache.pelanggan, rec.pelanggan, rec.pelanggan||'-');
       const tek = nameOf(state.cache.users, rec.teknisi, rec.teknisi||'-');
+      const pend = expandName(rec,'teknisi_pendamping') || nameOf(state.cache.users, rec.teknisi_pendamping, rec.teknisi_pendamping||'-');
       infoHtml = `<div style="margin-bottom:12px">${infoCard([
         ['Pelanggan', pel],
         ['Gangguan', rec.gangguan || '-'],
         ['Tanggal', String(rec.tanggal||'').slice(0,10)],
         ['Teknisi', tek],
+        ['Teknisi Pendamping', pend],
         ['Status', rec.status],
         ['Tindakan', rec.tindakan],
         ['Dibuat', witaDisplay(rec.dibuat_pada)],
@@ -1183,11 +1192,13 @@
     } else if(key === 'pemasangan'){
       const pel = expandName(rec,'pelanggan') || nameOf(state.cache.pelanggan, rec.pelanggan, rec.pelanggan||'-');
       const tek = nameOf(state.cache.users, rec.ditugaskan_ke, rec.ditugaskan_ke||'-');
+      const pend = expandName(rec,'teknisi_pendamping') || nameOf(state.cache.users, rec.teknisi_pendamping, rec.teknisi_pendamping||'-');
       infoHtml = `<div style="margin-bottom:12px">${infoCard([
         ['Pelanggan', pel],
         ['Tanggal', String(rec.tanggal||'').slice(0,10)],
         ['Status', rec.status],
         ['Ditugaskan ke', tek],
+        ['Teknisi Pendamping', pend],
         ['Dibuat', witaDisplay(rec.dibuat_pada)],
       ])}</div>`;
     } else {
@@ -1215,7 +1226,7 @@
     let v=it[c]; if(v==null||v==='') return '<span class="muted">-</span>';
     if(typeof v === 'boolean' || c==='aktif' || c==='diarsipkan') return (v===true||v==='true')?'Ya':'Tidak';
     if(['pelanggan'].includes(c)) return esc(expandName(it,c) || nameOf(state.cache.pelanggan,v,v));
-    if(['teknisi','ditugaskan_ke','pemohon','peninjau','aktor','dicatat_oleh','pengirim','penerima'].includes(c)) return esc(expandName(it,c) || nameOf(state.cache.users,v,v));
+    if(['teknisi','teknisi_pendamping','ditugaskan_ke','pemohon','peninjau','aktor','dicatat_oleh','pengirim','penerima'].includes(c)) return esc(expandName(it,c) || nameOf(state.cache.users,v,v));
     if(c==='barang') return esc(expandName(it,c) || nameOf(state.cache.barang,v,v));
     if(key==='absen_hadir' && c==='tanggal') return esc(witaDateOnly(v));
     if(key==='absen_hadir' && c==='jam_masuk') return esc(witaTimeOnly(v)) || '<span class="muted">-</span>';
@@ -1231,6 +1242,16 @@
     const search = searchable ? `<input type="text" class="ms-search" placeholder="Cari nama, tipe, atau SN..." autocomplete="off" style="margin:4px 0 6px">` : '';
     const hint = searchable ? `<div class="muted" style="font-size:.8rem;margin-top:4px">Ketik untuk mencari perangkat (mis. SN). Pilihan yang sudah dipilih tetap tersimpan.</div>` : '';
     return `<div class="multi-select-wrap" ${searchable?'data-searchable="1"':''}><label>${esc(label)} (bisa pilih lebih dari satu)</label>${search}<select name="${esc(name)}" multiple size="6">${items.map(i=>{ const v=String(valFn(i)); return `<option value="${esc(v)}" ${sel.includes(v)?'selected':''}>${esc(labelFn(i))}</option>`; }).join('')}</select>${hint}</div>`;
+  }
+  // Partner hanya dapat diatur admin atau teknisi utama yang memegang tugas.
+  function partnerFieldHtml(key,rec){
+    const fld='teknisi_pendamping';
+    const primary=rec.teknisi || rec.ditugaskan_ke || '';
+    const canSet=isAdmin() || (isTeknisi() && (key==='perbaikan' || (!!rec.id && primary===me().id)));
+    const nama=expandName(rec,fld) || nameOf(state.cache.users, rec[fld], rec[fld]||'-');
+    if(!canSet) return `<label>Teknisi Pendamping</label><input type="text" value="${esc(nama)}" disabled><input type="hidden" name="${fld}" value="${esc(rec[fld]||'')}">`;
+    const opts=(state.cache.users||[]).filter(u=>u.role==='teknisi' && u.aktif!==false && u.id!==primary);
+    return select(fld,'Teknisi Pendamping (opsional)',opts,u=>u.id,u=>u.nama||u.email,rec[fld]);
   }
   function fileInput(name,label){ return `<label>${esc(label)} (JPG/PNG/WebP, maks 10MB, otomatis dikompres)</label><input name="${esc(name)}" type="file" accept="image/jpeg,image/png,image/webp">`; }
   function editorForm(key,rec={}){
@@ -1286,8 +1307,8 @@
     };
     const map={
       pelanggan:[inp('nama','Nama'),inp('nowa','Nomor HP/WA','tel'),inp('sn_perangkat','SN'),inp('koneksi','Koneksi'),inp('vlan','VLAN'),select('teknisi','Teknisi (opsional)',users,u=>u.id,u=>u.nama||u.email,rec.teknisi),inp('link_maps','Link Maps'),inp('keterangan_lokasi','Keterangan Lokasi','textarea'),fileInput('foto_rumah','Foto Rumah')],
-      layanan_gangguan:[pelangganField(rec.pelanggan,true),inp('keluhan','Keluhan','textarea'),inp('status','Status','select',['Baru','Ditindaklanjuti']), isAdmin()?select('ditugaskan_ke','Ditugaskan ke (admin, opsional)',users,u=>u.id,u=>u.nama||u.email,rec.ditugaskan_ke):`<label>Ditugaskan ke</label><input type="text" value="${esc(nameOf(users, rec.ditugaskan_ke, rec.ditugaskan_ke||'-'))}" disabled><input type="hidden" name="ditugaskan_ke" value="${esc(rec.ditugaskan_ke||'')}">`],
-      perbaikan:[select('gangguan','Gangguan (opsional)',gang,g=>g.id,g=>g.keluhan?.slice(0,40)||g.id,rec.gangguan),pelangganField(rec.pelanggan,true),inp('tanggal','Tanggal','date'), isAdmin()?select('teknisi','Teknisi',users,u=>u.id,u=>u.nama||u.email,rec.teknisi):`<label>Teknisi</label><input type="text" value="${esc(nameOf(users, rec.teknisi, rec.teknisi||'-'))}" disabled><input type="hidden" name="teknisi" value="${esc(rec.teknisi||'')}">`, inp('tindakan','Tindakan','textarea'),inp('status','Status','select',['Belum ditindak','Diproses','Selesai']),multiSelect('perangkat','Perangkat terkait',perangkat.filter(p=>!p.diarsipkan && p.kondisi!=='Nonaktif'),p=>p.id,deviceLabel, rec.perangkat,true),materialEditor(rec),fileInput('foto_sebelum','Foto Sebelum'),fileInput('foto_sesudah','Foto Sesudah')],
+      layanan_gangguan:[pelangganField(rec.pelanggan,true),inp('keluhan','Keluhan','textarea'),inp('status','Status','select',['Baru','Ditindaklanjuti']), isAdmin()?select('ditugaskan_ke','Ditugaskan ke (admin, opsional)',users,u=>u.id,u=>u.nama||u.email,rec.ditugaskan_ke):`<label>Ditugaskan ke</label><input type="text" value="${esc(nameOf(users, rec.ditugaskan_ke, rec.ditugaskan_ke||'-'))}" disabled><input type="hidden" name="ditugaskan_ke" value="${esc(rec.ditugaskan_ke||'')}">`,partnerFieldHtml('layanan_gangguan',rec)],
+      perbaikan:[select('gangguan','Gangguan (opsional)',gang,g=>g.id,g=>g.keluhan?.slice(0,40)||g.id,rec.gangguan),pelangganField(rec.pelanggan,true),inp('tanggal','Tanggal','date'), isAdmin()?select('teknisi','Teknisi',users,u=>u.id,u=>u.nama||u.email,rec.teknisi):`<label>Teknisi</label><input type="text" value="${esc(nameOf(users, rec.teknisi, rec.teknisi||'-'))}" disabled><input type="hidden" name="teknisi" value="${esc(rec.teknisi||'')}">`, partnerFieldHtml('perbaikan',rec), inp('tindakan','Tindakan','textarea'),inp('status','Status','select',['Belum ditindak','Diproses','Selesai']),multiSelect('perangkat','Perangkat terkait',perangkat.filter(p=>!p.diarsipkan && p.kondisi!=='Nonaktif'),p=>p.id,deviceLabel, rec.perangkat,true),materialEditor(rec),fileInput('foto_sebelum','Foto Sebelum'),fileInput('foto_sesudah','Foto Sesudah')],
       pemasangan:[
         (isAdmin() || !(rec && rec.id))
           ? pelangganField(rec.pelanggan,true)
@@ -1295,6 +1316,7 @@
         inp('tanggal','Tanggal','date'),
         inp('status','Status','select',['Menunggu','Dikerjakan','Selesai']),
         isAdmin()?select('ditugaskan_ke','Ditugaskan ke (admin)',users,u=>u.id,u=>u.nama||u.email,rec.ditugaskan_ke):`<label>Ditugaskan ke</label><input type="text" value="${esc(nameOf(users, rec.ditugaskan_ke, rec.ditugaskan_ke||'-'))}" disabled><input type="hidden" name="ditugaskan_ke" value="${esc(rec.ditugaskan_ke||'')}">`,
+        partnerFieldHtml('pemasangan',rec),
         multiSelect('perangkat','Perangkat dipasang/terkait',perangkat.filter(p=>!p.diarsipkan && p.kondisi!=='Nonaktif' && p.kondisi!=='Rusak'),p=>p.id,deviceLabel, rec.perangkat,true),
         materialEditor(rec)
       ],
@@ -1519,6 +1541,8 @@
     const pel = rec.expand && rec.expand.pelanggan ? rec.expand.pelanggan : (state.cache.pelanggan||[]).find(p=>p.id===rec.pelanggan) || {};
     const tekId = key==='perbaikan' ? rec.teknisi : rec.ditugaskan_ke;
     const tek = rec.expand && (rec.expand.teknisi || rec.expand.ditugaskan_ke) ? (rec.expand.teknisi||rec.expand.ditugaskan_ke) : (state.cache.users||[]).find(u=>u.id===tekId) || {};
+    const pendId = rec.teknisi_pendamping || '';
+    const pend = rec.expand && rec.expand.teknisi_pendamping ? rec.expand.teknisi_pendamping : (state.cache.users||[]).find(u=>u.id===pendId) || {};
     const devs = Array.isArray(rec.expand&&rec.expand.perangkat) ? rec.expand.perangkat : (Array.isArray(rec.perangkat)?rec.perangkat:[]).map(id=>(state.cache.perangkat||[]).find(p=>p.id===id)||{id});
     let mats = [];
     try { mats = typeof rec.material_pemakaian==='string' ? JSON.parse(rec.material_pemakaian||'[]') : (Array.isArray(rec.material_pemakaian)?rec.material_pemakaian:[]); } catch(_){ mats=[]; }
@@ -1566,7 +1590,7 @@
       <div class="header"><div><div class="brand">MalaHotspot</div><div class="muted">Nota Pekerjaan</div></div><div class="meta"><b>${escH(judul)}</b><div>No: ${escH(noNota)}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div></div></div>
       <div class="grid">
         <div class="box"><b>Pelanggan</b><div>Nama: ${escH(pel.nama||'-')}</div><div>No/WA: ${escH(pel.nowa||'-')}</div><div>SN: ${escH(pel.sn_perangkat||'-')}</div><div>Koneksi: ${escH(pel.koneksi||'-')} ${pel.vlan?(' / VLAN '+escH(pel.vlan)):''}</div><div>Lokasi: ${escH(pel.keterangan_lokasi||'-')}</div></div>
-        <div class="box"><b>Pekerjaan</b><div>Teknisi: ${escH(tek.nama||tek.email||'-')}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div>${key==='perbaikan' && rec.gangguan ? `<div>Ref. Gangguan: ${escH((rec.expand&&rec.expand.gangguan&&rec.expand.gangguan.keluhan)||rec.gangguan)}</div>`:''}</div>
+        <div class="box"><b>Pekerjaan</b><div>Teknisi: ${escH(tek.nama||tek.email||'-')}</div><div>Teknisi Pendamping: ${escH(pend.nama||pend.email||'-')}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div>${key==='perbaikan' && rec.gangguan ? `<div>Ref. Gangguan: ${escH((rec.expand&&rec.expand.gangguan&&rec.expand.gangguan.keluhan)||rec.gangguan)}</div>`:''}</div>
       </div>
       <div class="box" style="margin-bottom:12px"><b>${key==='perbaikan'?'Tindakan':'Keterangan'}</b><div style="margin-top:4px;white-space:pre-wrap">${escH(tindakan)}</div></div>
       <h4>Perangkat</h4>
@@ -1645,7 +1669,7 @@
     $('#arcBtn')&&($('#arcBtn').onclick=async()=>{ try{ const k=state.view,id=state.detail; const rec=await pb.collection(k).getOne(id); const to=!rec.diarsipkan; if(!confirm(to?'Arsipkan/nonaktifkan data ini?':'Pulihkan data ini?')) return; await pb.collection(k).update(id,{diarsipkan:to, diarsipkan_pada: to? new Date().toISOString():null, diarsipkan_oleh: to? me().id:null}); toast(to?'Data dinonaktifkan':'Data dipulihkan'); render(); }catch(e){toast(errorText(e),{type:'error'});} });
     $('#cabutBtn')&&($('#cabutBtn').onclick=()=>cabutDevice(state.detail));
     $$('[data-cabut]').forEach(b=>b.onclick=()=>cabutDevice(b.dataset.cabut));
-    $('#cetakBtn')&&($('#cetakBtn').onclick=async()=>{ try{ const k=state.view,id=state.detail; const rec=await pb.collection(k).getOne(id,{expand:'pelanggan,teknisi,ditugaskan_ke,perangkat,gangguan'}); printInvoice(k, rec); }catch(e){toast(errorText(e),{type:'error'});} });
+    $('#cetakBtn')&&($('#cetakBtn').onclick=async()=>{ try{ const k=state.view,id=state.detail; const rec=await pb.collection(k).getOne(id,{expand:'pelanggan,teknisi,ditugaskan_ke,teknisi_pendamping,perangkat,gangguan'}); printInvoice(k, rec); }catch(e){toast(errorText(e),{type:'error'});} });
     $('#ambilGangguan')&&($('#ambilGangguan').onclick=()=>ambilGangguan(state.detail));
     $$('[data-ambil-gangguan]').forEach(b=>b.onclick=()=>ambilGangguan(b.dataset.ambilGangguan));
     $('#buatPerbaikanDariGangguan')&&($('#buatPerbaikanDariGangguan').onclick=async()=>{ try{
@@ -1815,13 +1839,18 @@
       const uid = state.detail;
       try{
         const [g,p,rp] = await Promise.all([
-          pb.collection('layanan_gangguan').getList(1,200,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`}),
-          pb.collection('pemasangan').getList(1,200,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`}),
-          pb.collection('perbaikan').getList(1,200,{filter:`teknisi = "${uid}" && diarsipkan = false`})
+          pb.collection('layanan_gangguan').getList(1,200,{filter:taskPartnerFilter('layanan_gangguan',uid)}),
+          pb.collection('pemasangan').getList(1,200,{filter:taskPartnerFilter('pemasangan',uid)}),
+          pb.collection('perbaikan').getList(1,200,{filter:taskPartnerFilter('perbaikan',uid)})
         ]);
-        for(const x of g.items) await pb.collection('layanan_gangguan').update(x.id,{ditugaskan_ke:null});
-        for(const x of p.items) await pb.collection('pemasangan').update(x.id,{ditugaskan_ke:null});
-        for(const x of rp.items) await pb.collection('perbaikan').update(x.id,{teknisi:null});
+        for(const [col,items] of [['layanan_gangguan',g.items],['pemasangan',p.items],['perbaikan',rp.items]]){
+          for(const x of items){
+            const patch={};
+            if(col==='perbaikan' ? x.teknisi===uid : x.ditugaskan_ke===uid) patch[col==='perbaikan'?'teknisi':'ditugaskan_ke']=null;
+            if(x.teknisi_pendamping===uid) patch.teknisi_pendamping=null;
+            if(Object.keys(patch).length) await pb.collection(col).update(x.id,patch);
+          }
+        }
         toast('Semua penugasan dikosongkan');
         render();
       }catch(e){ toast(errorText(e)||'Gagal mengosongkan',{type:'error'}); }
@@ -1833,13 +1862,18 @@
       const uid = state.detail;
       try{
         const [g,p,rp] = await Promise.all([
-          pb.collection('layanan_gangguan').getList(1,200,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`}),
-          pb.collection('pemasangan').getList(1,200,{filter:`ditugaskan_ke = "${uid}" && diarsipkan = false`}),
-          pb.collection('perbaikan').getList(1,200,{filter:`teknisi = "${uid}" && diarsipkan = false`})
+          pb.collection('layanan_gangguan').getList(1,200,{filter:taskPartnerFilter('layanan_gangguan',uid)}),
+          pb.collection('pemasangan').getList(1,200,{filter:taskPartnerFilter('pemasangan',uid)}),
+          pb.collection('perbaikan').getList(1,200,{filter:taskPartnerFilter('perbaikan',uid)})
         ]);
-        for(const x of g.items) await pb.collection('layanan_gangguan').update(x.id,{ditugaskan_ke:to});
-        for(const x of p.items) await pb.collection('pemasangan').update(x.id,{ditugaskan_ke:to});
-        for(const x of rp.items) await pb.collection('perbaikan').update(x.id,{teknisi:to});
+        for(const [col,items] of [['layanan_gangguan',g.items],['pemasangan',p.items],['perbaikan',rp.items]]){
+          for(const x of items){
+            const patch={};
+            if(col==='perbaikan' ? x.teknisi===uid : x.ditugaskan_ke===uid) patch[col==='perbaikan'?'teknisi':'ditugaskan_ke']=to;
+            if(x.teknisi_pendamping===uid) patch.teknisi_pendamping=to;
+            if(Object.keys(patch).length) await pb.collection(col).update(x.id,patch);
+          }
+        }
         toast('Semua penugasan dipindahkan');
         render();
       }catch(e){ toast(errorText(e)||'Gagal memindahkan',{type:'error'}); }

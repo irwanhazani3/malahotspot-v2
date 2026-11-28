@@ -28,6 +28,12 @@ Sudah berjalan dan diuji:
 - Gangguan dicatat sebagai notice. Teknisi mengambil tugas dari menu Gangguan;
   status gangguan menjadi `Ditindaklanjuti` dan Perbaikan dibuat otomatis
   (idempoten, satu Perbaikan per gangguan).
+- Tugas (Gangguan/Pemasangan/Perbaikan) dapat dikerjakan bersama satu teknisi
+  pendamping. Utama atau admin menentukan partner; partner tampil di
+  "Tugas Saya", dapat mengerjakan tugas, mendapat absen otomatis `Tugas`, dan
+  namanya tercetak di nota serta diekspor ke Sheets (kolom
+  `teknisi_pendamping`). Apps Script perlu di-deploy ulang setelah kolom ini
+  ditambahkan.
 - Absen lewat QR, tugas, dan mandiri; maksimal satu absen per teknisi per hari
   (WITA), tanggal date-only dan jam `HH:MM WITA` di web maupun Sheets.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.

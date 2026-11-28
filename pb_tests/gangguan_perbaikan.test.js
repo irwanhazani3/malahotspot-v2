@@ -31,6 +31,7 @@ const g = require('../pb_hooks/lib/gangguan.js');
     pelanggan: 'p1',
     tanggal: g.witaToday(),
     teknisi: 'u1',
+    teknisi_pendamping: '',
     tindakan: 'Tindak lanjut gangguan: Internet putus',
     status: 'Diproses'
   });

@@ -198,27 +198,28 @@ onRecordUpdateRequest((e) => {
 onRecordAfterUpdateSuccess((e) => {
   try {
     const col = e.record.collection().name;
-    const auth = e.auth;
+    const auth = e.auth; // after-update-success tidak membawa auth pada PB 0.40
     const progressed = { layanan_gangguan: ['Ditindaklanjuti'], pemasangan: ['Dikerjakan', 'Selesai'], perbaikan: ['Diproses', 'Selesai'] };
-    if (auth && progressed[col]) {
+    if (progressed[col]) {
       const oldS = e.record.original().getString('status');
       const newS = e.record.getString('status');
       if (oldS !== newS && progressed[col].indexOf(newS) !== -1) {
-        let eligible = false;
-        if (col === 'perbaikan') eligible = e.record.getString('teknisi') === auth.id;
-        else eligible = e.record.getString('ditugaskan_ke') === auth.id;
-        if (eligible) {
-          const wita = new Date(Date.now() + 8 * 3600 * 1000);
-          const y = wita.getUTCFullYear(), m = String(wita.getUTCMonth() + 1).padStart(2, '0'), d = String(wita.getUTCDate()).padStart(2, '0');
-          const day = `${y}-${m}-${d}`;
-          const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${auth.id}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59"`, '', 1, 0);
-          if (!(existing && existing.length)) {
-            const ac = e.app.findCollectionByNameOrId('absen_hadir');
-            const r = new Record(ac);
-            r.set('teknisi', auth.id); r.set('tanggal', day + ' 00:00:00'); r.set('jam_masuk', new Date().toISOString());
-            r.set('keterangan', 'Hadir'); r.set('metode', 'Tugas'); r.set('dicatat_oleh', auth.id);
-            e.app.save(r);
-          }
+        const { absenTargets } = require(__hooks + '/lib/task_partner.js');
+        const targets = absenTargets(e.record, col, auth);
+        const wita = new Date(Date.now() + 8 * 3600 * 1000);
+        const y = wita.getUTCFullYear(), m = String(wita.getUTCMonth() + 1).padStart(2, '0'), d = String(wita.getUTCDate()).padStart(2, '0');
+        const day = `${y}-${m}-${d}`;
+        for (const uid of targets) {
+          try {
+            const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${uid}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59"`, '', 1, 0);
+            if (!(existing && existing.length)) {
+              const ac = e.app.findCollectionByNameOrId('absen_hadir');
+              const r = new Record(ac);
+              r.set('teknisi', uid); r.set('tanggal', day + ' 00:00:00'); r.set('jam_masuk', new Date().toISOString());
+              r.set('keterangan', 'Hadir'); r.set('metode', 'Tugas'); r.set('dicatat_oleh', targets[0] || '');
+              e.app.save(r);
+            }
+          } catch (err) { console.log('[auto absen tugas]', uid, String(err)); }
         }
       }
     }
