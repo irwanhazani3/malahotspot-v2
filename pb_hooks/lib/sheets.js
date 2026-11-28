@@ -62,6 +62,69 @@ function collectModule(app, name, headers, mapFn) {
   return { koleksi: name, nama: name, headers: headers.concat(['id']), rows };
 }
 
+// Rekap absen: nama teknisi di baris, tanggal (01..31) di kolom.
+// Kolom memakai nomor hari yang stabil agar sheet tidak menumpuk kolom
+// tanggal lama setiap bulan; hari di luar bulan berjalan dikosongkan.
+function rekapAbsenModule(app) {
+  const now = new Date(Date.now() + 8 * 3600 * 1000);
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  const pad = n => String(n).padStart(2, '0');
+  const monthStart = `${year}-${pad(month)}-01 00:00:00`;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthEnd = `${year}-${pad(month)}-${pad(lastDay)} 23:59:59`;
+  const headers = ['nama'];
+  // Awalan "Tgl" mencegah Sheets mengubah "01" menjadi angka 1.
+  for (let d = 1; d <= 31; d++) headers.push('Tgl ' + pad(d));
+  headers.push('id');
+
+  const people = {};
+  try {
+    const users = app.findRecordsByFilter('users', '', '', 5000, 0);
+    for (const u of users) {
+      if (u.getString('role') !== 'teknisi' || u.getBool('aktif') === false) continue;
+      const nama = u.getString('nama') || u.getString('email') || u.id;
+      people[u.id] = { nama, days: {}, id: u.id };
+    }
+  } catch (e) {
+    console.log('[sheets] skip rekap absen users', String(e));
+  }
+
+  try {
+    const absen = app.findRecordsByFilter('absen_hadir',
+      `diarsipkan = false && tanggal >= "${monthStart}" && tanggal <= "${monthEnd}"`, '', 5000, 0);
+    for (const r of absen) {
+      const uid = r.getString('teknisi');
+      if (!uid) continue;
+      const day = String(witaDateOnly(r.getString('tanggal'))).slice(8, 10);
+      if (!/^\d{2}$/.test(day) || Number(day) > lastDay) continue;
+      if (!people[uid]) people[uid] = { nama: nameOf(app, 'users', uid), days: {}, id: uid };
+      const status = r.getString('keterangan') || r.getString('metode') || 'Hadir';
+      const jam = witaTimeOnly(r.getString('jam_masuk'));
+      const cell = jam ? `${status} ${jam}` : status;
+      const old = people[uid].days[day];
+      people[uid].days[day] = old && old !== cell ? `${old} | ${cell}` : cell;
+    }
+  } catch (e) {
+    console.log('[sheets] skip rekap absen', String(e));
+  }
+
+  const rows = Object.keys(people).sort((a, b) =>
+    String(people[a].nama).localeCompare(String(people[b].nama)))
+    .map(uid => {
+      const p = people[uid];
+      const row = [p.nama];
+      for (let d = 1; d <= 31; d++) {
+        const key = pad(d);
+        row.push(d <= lastDay ? (p.days[key] || '') : '');
+      }
+      row.push(p.id);
+      return row;
+    });
+
+  return { koleksi: 'rekap_absen', nama: 'Rekap Absen', headers, rows };
+}
+
 function collectModules(app) {
   return [
     collectModule(app, 'pelanggan',
@@ -73,6 +136,7 @@ function collectModules(app) {
     collectModule(app, 'absen_hadir',
       ['teknisi', 'tanggal', 'jam_masuk', 'keterangan', 'metode', 'alasan', 'dicatat_oleh'],
       r => [nameOf(app, 'users', r.getString('teknisi')), witaDateOnly(r.getString('tanggal')), witaTimeOnly(r.getString('jam_masuk')), r.getString('keterangan'), r.getString('metode'), r.getString('alasan'), nameOf(app, 'users', r.getString('dicatat_oleh'))]),
+    rekapAbsenModule(app),
     collectModule(app, 'perbaikan',
       ['pelanggan', 'gangguan', 'tanggal', 'teknisi', 'teknisi_pendamping', 'tindakan', 'status'],
       r => [nameOf(app, 'pelanggan', r.getString('pelanggan')), r.getString('gangguan'), witaString(r.getString('tanggal')), nameOf(app, 'users', r.getString('teknisi')), nameOf(app, 'users', r.getString('teknisi_pendamping')), r.getString('tindakan'), r.getString('status')]),
@@ -238,6 +302,7 @@ module.exports = {
   witaTimeOnly,
   nameOf,
   collectModule,
+  rekapAbsenModule,
   collectModules,
   decodeBytes,
   bodySnippet,

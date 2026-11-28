@@ -34,6 +34,9 @@ Sudah berjalan dan diuji:
   namanya tercetak di nota serta diekspor ke Sheets (kolom
   `teknisi_pendamping`). Apps Script perlu di-deploy ulang setelah kolom ini
   ditambahkan.
+- Sheet `Rekap Absen` menampilkan nama teknisi di baris dan tanggal
+  `Tgl 01`–`Tgl 31` di kolom (bulan berjalan WITA). Sel berisi status dan jam, misalnya
+  `Hadir 08:12`; tanggal di luar bulan berjalan dikosongkan.
 - Absen lewat QR, tugas, dan mandiri; maksimal satu absen per teknisi per hari
   (WITA), tanggal date-only dan jam `HH:MM WITA` di web maupun Sheets.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.
