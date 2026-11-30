@@ -15,6 +15,7 @@ node_modules/
 
 # binaries & archives
 pocketbase
+pocketbase.exe
 pocketbase.zip
 *.zip
 *.tar.gz
@@ -25,3 +26,5 @@ pocketbase.zip
 
 # local tunnel binary
 cloudflared
+cloudflared.exe
+*.exe

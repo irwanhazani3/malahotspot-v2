@@ -83,6 +83,20 @@ function appMock(source) {
   const rekapDua = sheets.rekapAbsenModule(appDuaSesi);
   assert.strictEqual(rekapDua.rows[0][rekapDua.headers.indexOf('Tgl 05')], 'Pagi 08:12 | Siang 13:05');
 
+  // Koneksi Sheets dari menu Pengaturan mengalahkan environment.
+  const configApp = Object.assign(appMock(data), {
+    findFirstRecordByFilter(col, filter) {
+      assert.strictEqual(col, 'pengaturan_rahasia');
+      const key = /kunci = "([^"]+)"/.exec(filter || '');
+      const nilai = !key ? '' : key[1] === 'sheets_webhook_url'
+        ? 'https://script.google.com/macros/s/abc/exec' : 'token-dari-ui';
+      return nilai ? { getString(k) { return k === 'nilai' ? nilai : ''; } } : null;
+    }
+  });
+  const cfg = sheets.sheetsConfig(configApp);
+  assert.strictEqual(cfg.url, 'https://script.google.com/macros/s/abc/exec');
+  assert.strictEqual(cfg.token, 'token-dari-ui');
+
   let captured = null;
   let calls = 0;
   global.$http = {

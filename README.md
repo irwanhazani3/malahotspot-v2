@@ -105,6 +105,29 @@ Sudah berjalan dan diuji:
 
    **Ganti atau nonaktifkan akun ini sebelum produksi.**
 
+### Di Windows
+
+1. Download `pocketbase.exe` Windows versi `0.40.6` dan letakkan di folder
+   project. Binary Windows tidak perlu di-commit.
+2. Salin `.env.example` menjadi `.env` dan isi `QR_SECRET` (minimal). Bila
+   memindahkan data, copy folder `pb_data` **saat server lama dalam keadaan
+   mati**.
+3. Jalankan `start.bat` (double-click). Script memuat `.env` dan menyalakan
+   server di `0.0.0.0:8090`; buka `http://localhost:8090`.
+4. Agar server otomatis jalan setelah komputer restart, daftarkan
+   `pocketbase.exe` lewat NSSM/winsw atau Task Scheduler. Izinkan port 8090 di
+   Windows Firewall bila teknisi mengakses lewat LAN.
+5. Untuk HTTPS/akses dari luar, pakai `cloudflared.exe` dengan tunnel yang
+   sama. Jangan commit binary tunnel ini.
+6. Backup harian di Windows:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\backup.ps1 D:\backup\malahotspot
+   ```
+
+   Jadwalkan perintah tersebut lewat Task Scheduler. Retensinya sama dengan
+   `backup.sh`: 7 backup harian dan 4 mingguan.
+
 ## Sinkron ke Google Sheets
 
 Sinkron bersifat **satu arah: PocketBase → Google Sheets**. Sheets hanya untuk
@@ -139,14 +162,23 @@ baris. Kolom tambahan buatan Anda tetap dipertahankan.
 
 ### 2. Arahkan server ke deployment
 
-Isi `.env`:
+Cara paling mudah: buka menu **Pengaturan → Sinkron Google Sheets**, tempel URL
+deployment dan token yang sama dengan Script Property `TOKEN`, lalu klik
+**Simpan Pengaturan**. Tombol **Uji koneksi / Sinkronkan Sekarang** langsung
+mengirim data dan menampilkan hasilnya. Nilai di menu ini mengalahkan `.env`
+dan berlaku tanpa restart. URL dan token disimpan di koleksi
+`pengaturan_rahasia` yang hanya bisa dibaca/diubah admin; kolom token tidak
+pernah ditampilkan kembali setelah disimpan.
+
+Alternatif (misalnya untuk konfigurasi seawal startup): isi `.env`:
 
 ```bash
 SHEETS_WEBHOOK_URL=https://script.google.com/macros/s/.../exec
 SHEETS_WEBHOOK_TOKEN=token-yang-sama-dengan-Script-Property-TOKEN
 ```
 
-Muat ulang environment dan restart PocketBase. Server mengirim body:
+Lalu muat ulang environment dan restart PocketBase (di Windows: jalankan ulang
+`start.bat`). Server mengirim body:
 
 ```json
 {"token":"...","retention":true,"modules":[{"koleksi":"...","nama":"...","headers":[],"rows":[]}]}
@@ -164,9 +196,9 @@ Token juga dikirim di header `Authorization: Bearer ...`. Kolom terakhir setiap
   `{"ok":true,"skipped":true,"message":"Tidak ada data untuk dikirim..."}`.
   Spreadsheet tidak diubah.
 - Tab yang ditulis: `pelanggan`, `layanan_gangguan`, `absen_hadir`,
-  `perbaikan`, `inventaris_perangkat`, `inventaris_non_perangkat`,
-  `pemasangan`, `mutasi_inventaris`. Tab baru dibuat saat modulnya memiliki
-  data.
+  `rekap_absen` (**Rekap Absen**), `perbaikan`, `inventaris_perangkat`,
+  `inventaris_non_perangkat`, `pemasangan`, `mutasi_inventaris`. Tab baru
+  dibuat otomatis saat modulnya memiliki data.
 - Sinkron tidak menimpa seluruh tab. Baris dicocokkan berdasarkan `id`, data
   yang berubah diperbarui, data baru ditambahkan, dan baris lama tidak dihapus.
 - Modul yang kosong tidak dikirim. Jika seluruh data web hilang, spreadsheet

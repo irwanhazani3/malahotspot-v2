@@ -7,6 +7,7 @@ onRecordCreateRequest((e) => {
     const name = e.collection ? e.collection.name : '';
     const admin = isAdminAuth(e.auth);
     const uid = e.auth ? e.auth.id : '';
+    if ((name === 'pengaturan' || name === 'pengaturan_rahasia') && !admin) throw new ForbiddenError('Pengaturan hanya admin');
     if (name === 'mutasi_inventaris') {
       const jenis = e.record.getString('jenis');
       if (jenis === 'Penyesuaian' && !admin) throw new ForbiddenError('Penyesuaian hanya admin');
@@ -67,7 +68,7 @@ onRecordUpdateRequest((e) => {
     }
     if (name === 'mutasi_inventaris' && !admin) throw new ForbiddenError('Mutasi hanya dapat diubah admin');
     if (name === 'absen_hadir' && !admin) throw new ForbiddenError('Absen hanya dapat diubah admin');
-    if (name === 'pengaturan' && !admin) throw new ForbiddenError('Pengaturan hanya admin');
+    if ((name === 'pengaturan' || name === 'pengaturan_rahasia') && !admin) throw new ForbiddenError('Pengaturan hanya admin');
     if (name === 'usulan_perubahan') {
       if (!admin) {
         const pemohon = e.record.original().getString('pemohon');
@@ -78,6 +79,39 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     if (err instanceof ForbiddenError || err instanceof BadRequestError) throw err;
     console.log('[access update]', String(err));
+  }
+  e.next();
+});
+
+// PocketBase 0.40 tampaknya tidak menegakkan `@request.auth.role = "admin"`
+// pada list/view untuk collection ini, jadi tolak eksplisit di sini juga.
+// (Rule collection tetap dipertahankan sebagai lapisan pertama.)
+onRecordsListRequest((e) => {
+  try {
+    const { authNonaktif, isAdminAuth } = require(__hooks + '/lib/auth_access.js');
+    const name = e.collection ? e.collection.name : '';
+    if (name === 'pengaturan_rahasia' || name === 'riwayat') {
+      if (authNonaktif(e.auth)) throw new ForbiddenError('Akun nonaktif');
+      if (!isAdminAuth(e.auth)) throw new ForbiddenError('Data hanya untuk admin');
+    }
+  } catch (err) {
+    if (err instanceof ForbiddenError || err instanceof BadRequestError) throw err;
+    console.log('[access private list]', String(err));
+  }
+  e.next();
+});
+
+onRecordViewRequest((e) => {
+  try {
+    const { authNonaktif, isAdminAuth } = require(__hooks + '/lib/auth_access.js');
+    const name = e.collection ? e.collection.name : '';
+    if (name === 'pengaturan_rahasia' || name === 'riwayat') {
+      if (authNonaktif(e.auth)) throw new ForbiddenError('Akun nonaktif');
+      if (!isAdminAuth(e.auth)) throw new ForbiddenError('Data hanya untuk admin');
+    }
+  } catch (err) {
+    if (err instanceof ForbiddenError || err instanceof BadRequestError) throw err;
+    console.log('[access private view]', String(err));
   }
   e.next();
 });

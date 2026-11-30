@@ -94,6 +94,32 @@ function batasSiangOf(app) {
   } catch (e) { return '12:00'; }
 }
 
+// Koneksi Sheets: nilai di menu Pengaturan admin mengalahkan environment.
+function secretValue(app, kunci) {
+  try {
+    const r = app.findFirstRecordByFilter('pengaturan_rahasia', `kunci = "${kunci}"`);
+    if (!r) return '';
+    const v = typeof r.getString === 'function' ? r.getString('nilai') : r.get('nilai');
+    return String(nilaiPengaturan(v, ''));
+  } catch (e) { return ''; }
+}
+
+function envValue(kunci) {
+  try {
+    if (typeof $os !== 'undefined' && $os && typeof $os.getenv === 'function') {
+      return String($os.getenv(kunci) || '');
+    }
+  } catch (e) {}
+  return '';
+}
+
+function sheetsConfig(app) {
+  return {
+    url: secretValue(app, 'sheets_webhook_url') || envValue('SHEETS_WEBHOOK_URL'),
+    token: secretValue(app, 'sheets_webhook_token') || envValue('SHEETS_WEBHOOK_TOKEN')
+  };
+}
+
 function sesiAbsen(r, batas) {
   let t = witaTimeOnly(r.getString('jam_masuk'));
   if (!t) t = witaTimeOnly(r.getString('tanggal'));
@@ -343,6 +369,7 @@ module.exports = {
   witaDateOnly,
   witaTimeOnly,
   nilaiPengaturan,
+  sheetsConfig,
   nameOf,
   collectModule,
   rekapAbsenModule,

@@ -712,6 +712,15 @@
     }catch(e){}
     return map;
   }
+  async function getSecretMap(){
+    const map={};
+    if(!isAdmin()) return map;
+    try{
+      const list=await pb.collection('pengaturan_rahasia').getList(1,200);
+      (list.items||[]).forEach(r=>{ map[r.kunci]=r; });
+    }catch(e){}
+    return map;
+  }
   function nilaiSetting(rec, def){
     if(!rec) return def;
     const v = Object.prototype.hasOwnProperty.call(rec,'nilai') ? rec.nilai : undefined;
@@ -720,6 +729,9 @@
   async function pengaturanView(){
     if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
     const map = await getPengaturanMap();
+    const rahasia = await getSecretMap();
+    const sheetsUrl = String(nilaiSetting(rahasia['sheets_webhook_url'],'') || '');
+    const sheetsTokenAda = !!nilaiSetting(rahasia['sheets_webhook_token'],'');
     const intervalQr = Math.max(5, Number(nilaiSetting(map['interval_qr'],30)) || 30);
     let jamTutup = String(nilaiSetting(map['jam_tutup_absen'],'23:59') || '23:59');
     if(!/^\d{2}:\d{2}$/.test(jamTutup)) jamTutup='23:59';
@@ -774,14 +786,21 @@
       </div>
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
-        <p class="muted" style="margin-top:-2px">Pengaturan pengiriman data ke Google Sheets (jika sudah dikonfigurasi di server).</p>
+        <p class="muted" style="margin-top:-2px">Tempel URL deployment Apps Script dan token yang sama dengan <b>Script Property TOKEN</b>. Perubahan langsung dipakai tanpa restart server.</p>
+        <label for="set_sheets_url">URL Webhook Apps Script (berakhir /exec)</label>
+        <input id="set_sheets_url" name="sheets_webhook_url" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(sheetsUrl)}">
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Di spreadsheet: <b>Ekstensi → Apps Script</b>, salin <code>docs/apps-script-sheets.gs</code>, lalu <b>Deploy → Manage deployments → Edit → New version</b> agar URL tidak berubah.</div>
+        <label for="set_sheets_token">Token webhook Sheets</label>
+        <input id="set_sheets_token" name="sheets_webhook_token" type="password" autocomplete="new-password" placeholder="${sheetsTokenAda?'Kosongkan untuk mempertahankan token lama':'Masukkan token dari Script Property TOKEN'}">
+        <div class="muted" style="font-size:.82rem;margin-top:4px">${sheetsTokenAda?'Token sudah tersimpan. Kosongkan kolom ini bila tidak ingin mengubahnya.':'Belum ada token tersimpan.'} Nilai di sini mengalahkan <code>.env</code>.</div>
         <label for="set_interval_sheets">Seberapa sering sinkron otomatis (menit)</label>
         <input id="set_interval_sheets" name="interval_sinkron_sheets" type="number" min="1" step="1" value="${esc(String(intervalSheets))}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Contoh: <b>5</b> berarti sinkron otomatis sekitar setiap 5 menit.</div>
         <label>Status sinkron terakhir</label>
         ${syncStatusHtml}
         <div class="muted" style="font-size:.82rem;margin-top:6px">Sinkron berhasil terakhir: <b>${esc(lastSyncTxt)}</b> (WITA). Status di atas diperbarui otomatis oleh sistem.</div>
-        <div class="row" style="margin-top:12px;align-items:center"><button class="btn btn-primary" type="button" id="syncSheetsNow">Sinkronkan Sekarang</button><span id="syncSheetsMsg" class="muted" style="font-size:.85rem"></span></div>
+        <div class="row" style="margin-top:12px;align-items:center"><button class="btn btn-primary" type="button" id="syncSheetsNow">Uji koneksi / Sinkronkan Sekarang</button><span id="syncSheetsMsg" class="muted" style="font-size:.85rem"></span></div>
+        <div class="muted" style="font-size:.82rem;margin-top:6px">Simpan URL dan token dulu, lalu klik tombol tersebut untuk menguji koneksi sekaligus mengirim data.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Lembur</h3>
@@ -1805,6 +1824,8 @@
         const retensi=Math.round(Number($('#set_retensi').value));
         const jamMulaiLembur=String($('#set_jam_mulai_lembur')?$('#set_jam_mulai_lembur').value:'17:00'||'17:00').trim();
         const jamBatasSiang=String($('#set_batas_siang')?$('#set_batas_siang').value:'12:00'||'12:00').trim();
+        const sheetsUrl=String($('#set_sheets_url')?$('#set_sheets_url').value:'').trim();
+        const sheetsToken=String($('#set_sheets_token')?$('#set_sheets_token').value:'').trim();
 
         clearFormErrors(form);
         const errs=[];
@@ -1814,6 +1835,8 @@
         if(!(retensi>=0) || isNaN(retensi)) errs.push({el:$('#set_retensi'), msg:'Lama simpan riwayat harus 0 (nonaktif) atau lebih.'});
         if(!/^\d{2}:\d{2}$/.test(jamMulaiLembur)) errs.push({el:$('#set_jam_mulai_lembur'), msg:'Jam mulai lembur harus berupa jam yang valid (contoh 17:00).'});
         if(!/^\d{2}:\d{2}$/.test(jamBatasSiang)) errs.push({el:$('#set_batas_siang'), msg:'Batas Pagi/Siang harus berupa jam yang valid (contoh 12:00).'});
+        if(sheetsUrl && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(sheetsUrl)) errs.push({el:$('#set_sheets_url'), msg:'URL Apps Script harus berupa URL deployment /exec dari script.google.com.'});
+        if(sheetsToken && sheetsToken.length < 8) errs.push({el:$('#set_sheets_token'), msg:'Token webhook minimal 8 karakter.'});
         if(errs.length){
           errs.forEach(er=>showFieldError(er.el,er.msg));
           showFormAlert(form, errs.map(er=>er.msg));
@@ -1836,6 +1859,15 @@
             await upsert('interval_sinkron_sheets', intervalSheets);
             await upsert('retensi_riwayat_hari', retensi);
             await upsert('jam_mulai_lembur', jamMulaiLembur);
+            const rahasiaSekarang=await getSecretMap();
+            const upsertRahasia=async(kunci,nilai)=>{
+              if(!nilai) return; // kosong = pertahankan nilai lama / fallback .env
+              const rec=rahasiaSekarang[kunci];
+              if(rec && rec.id) await pb.collection('pengaturan_rahasia').update(rec.id,{kunci,nilai});
+              else await pb.collection('pengaturan_rahasia').create({kunci,nilai});
+            };
+            await upsertRahasia('sheets_webhook_url', sheetsUrl);
+            await upsertRahasia('sheets_webhook_token', sheetsToken);
             toast('Pengaturan berhasil disimpan');
             render();
           }catch(e){ handleSubmitError(e,form); }

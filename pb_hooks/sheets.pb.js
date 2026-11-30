@@ -18,7 +18,7 @@ function sheetsError(app, message) {
 cronAdd('sheets-sync', '* * * * *', () => {
   try {
     const app = $app;
-    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan } = require(__hooks + '/lib/sheets.js');
+    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan, sheetsConfig } = require(__hooks + '/lib/sheets.js');
 
     // --- interval setting ---
     let intervalMin = 5;
@@ -39,10 +39,11 @@ cronAdd('sheets-sync', '* * * * *', () => {
     const now = Date.now();
     if (now - lastSync < intervalMin * 60 * 1000) return;
 
-    const url = $os.getenv('SHEETS_WEBHOOK_URL');
-    const token = $os.getenv('SHEETS_WEBHOOK_TOKEN');
+    const cfg = sheetsConfig(app);
+    const url = cfg.url;
+    const token = cfg.token;
     if (!url || !token) {
-      const msg = 'Sinkron otomatis belum aktif: SHEETS_WEBHOOK_URL / SHEETS_WEBHOOK_TOKEN belum diatur di server.';
+      const msg = 'Sinkron otomatis belum aktif: isi URL dan token Sheets di menu Pengaturan, atau SHEETS_WEBHOOK_URL / SHEETS_WEBHOOK_TOKEN di environment server.';
       console.log('[sheets]', msg);
       sheetsError(app, msg);
       return;
@@ -101,11 +102,12 @@ routerAdd('POST', '/api/sheets/sync', (e) => {
     }
 
     const app = e.app;
-    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan } = require(__hooks + '/lib/sheets.js');
-    const url = $os.getenv('SHEETS_WEBHOOK_URL');
-    const token = $os.getenv('SHEETS_WEBHOOK_TOKEN');
+    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan, sheetsConfig } = require(__hooks + '/lib/sheets.js');
+    const cfg = sheetsConfig(app);
+    const url = cfg.url;
+    const token = cfg.token;
     if (!url || !token) {
-      const msg = 'SHEETS_WEBHOOK_URL / SHEETS_WEBHOOK_TOKEN belum diatur di environment server';
+      const msg = 'URL dan token Sheets belum diisi. Buka menu Pengaturan → Sinkron Google Sheets, atau isi SHEETS_WEBHOOK_URL / SHEETS_WEBHOOK_TOKEN di environment server.';
       sheetsError(app, msg);
       return e.json(400, { ok: false, message: msg });
     }
