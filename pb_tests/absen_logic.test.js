@@ -43,7 +43,9 @@ function rec(id, data, original) {
     rec('a4', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', diarsipkan: true }),
     rec('a5', { teknisi: 'u2', tanggal: '2026-11-19 00:00:00.000Z' }),
     // timestamp UTC di hari sebelumnya tetap hari yang sama di WITA
-    rec('a6', { teknisi: 'u1', tanggal: '2026-11-18T20:00:00.000Z' })
+    rec('a6', { teknisi: 'u1', tanggal: '2026-11-18T20:00:00.000Z' }),
+    // sesi Siang tidak boleh menimpa sesi Pagi
+    rec('a7', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', jam_masuk: '2026-11-19T05:00:00.000Z' })
   ];
   let lastFilter = '';
   const app = {
@@ -67,6 +69,49 @@ function rec(id, data, original) {
   assert.strictEqual(absen.findDuplicate(a6First, incoming, '').id, 'a6');
   assert.strictEqual(absen.findDuplicate(a6First, incoming, 'a6'), null, 'excludeId mengizinkan update diri sendiri');
   assert.strictEqual(absen.findDuplicate(app, rec('b', { teknisi: 'u3', tanggal: '2026-11-19' }), ''), null);
+
+  // --- dua sesi per hari (Pagi/Siang) ---
+  assert.strictEqual(absen.sesiOfTime('08:12', '12:00'), 'Pagi');
+  assert.strictEqual(absen.sesiOfTime('12:00', '12:00'), 'Siang');
+  assert.strictEqual(absen.sesiOfTime('12:30', '13:00'), 'Pagi');
+  assert.strictEqual(absen.batasSiang(app), '12:00', 'tanpa pengaturan pakai default 12:00');
+  const appBatas = Object.assign({}, app, {
+    findFirstRecordByFilter(col, filter) {
+      assert.strictEqual(col, 'pengaturan');
+      return { get(k) { return k === 'nilai' ? '13:00' : ''; } };
+    }
+  });
+  assert.strictEqual(absen.batasSiang(appBatas), '13:00');
+  // JSVM membaca field JSON sebagai pembungkus json.RawMessage.
+  const appBatasJson = Object.assign({}, app, {
+    findFirstRecordByFilter() {
+      return { get() { return { value() { return '"13:00"'; } }; } };
+    }
+  });
+  assert.strictEqual(absen.batasSiang(appBatasJson), '13:00',
+    'nilai JSON dari JSVM harus dibuka dulu');
+  const pagi = rec('pagi', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', jam_masuk: '2026-11-19T01:00:00.000Z' });
+  const siang = rec('siang', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', jam_masuk: '2026-11-19T05:30:00.000Z' });
+  assert.strictEqual(absen.sesiOf(pagi, '12:00'), 'Pagi');
+  assert.strictEqual(absen.sesiOf(siang, '12:00'), 'Siang');
+  const appSesi = Object.assign({}, app, {
+    findRecordsByFilter(col, filter) { return [pagi, siang]; }
+  });
+  const pagiBaru = rec('pagi-baru', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', jam_masuk: '2026-11-19T02:00:00.000Z' });
+  const siangBaru = rec('siang-baru', { teknisi: 'u1', tanggal: '2026-11-19 00:00:00.000Z', jam_masuk: '2026-11-19T06:00:00.000Z' });
+  assert.strictEqual(absen.findDuplicate(appSesi, pagiBaru, ''), pagi);
+  assert.strictEqual(absen.findDuplicate(appSesi, siangBaru, ''), siang);
+  assert.strictEqual(absen.findDuplicate(appSesi, pagiBaru, 'pagi'), null, 'update absen Pagi yang sama diperbolehkan');
+  const appOnlySiang = Object.assign({}, app, {
+    findRecordsByFilter() { return [siang]; }
+  });
+  const appOnlyPagi = Object.assign({}, app, {
+    findRecordsByFilter() { return [pagi]; }
+  });
+  assert.strictEqual(absen.findDuplicate(appOnlySiang, pagiBaru, ''), null,
+    'Pagi baru tidak bentrok dengan Siang');
+  assert.strictEqual(absen.findDuplicate(appOnlyPagi, siangBaru, ''), null,
+    'Siang baru tidak bentrok dengan Pagi');
 
   // --- validasi ---
   assert.throws(() => absen.validateAbsenUnique(app, incoming, ''), err => {

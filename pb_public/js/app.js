@@ -728,6 +728,8 @@
     const retensi = (retensiRaw===0 || retensiRaw==='0' || retensiRaw==='') ? 0 : Math.max(0, Number(retensiRaw) || 0);
     let jamMulaiLembur = String(nilaiSetting(map['jam_mulai_lembur'],'17:00') || '17:00');
     if(!/^\d{2}:\d{2}$/.test(jamMulaiLembur)) jamMulaiLembur='17:00';
+    let jamBatasSiang = String(nilaiSetting(map['jam_batas_siang'],'12:00') || '12:00');
+    if(!/^\d{2}:\d{2}$/.test(jamBatasSiang)) jamBatasSiang='12:00';
     const lastSyncVal = nilaiSetting(map['sheets_last_sync'],'');
     let lastSyncTxt = 'Belum pernah';
     if(lastSyncVal){
@@ -766,6 +768,9 @@
         <label for="set_jam_tutup">Batas akhir absen (jam, WITA, format 24 jam)</label>
         <input id="set_jam_tutup" name="jam_tutup_absen" type="time" step="60" value="${esc(jamTutup)}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Setelah jam ini, absen lewat QR tidak diterima. Contoh: <b>23:59</b> (format 24 jam).</div>
+        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (jam, WITA, format 24 jam)</label>
+        <input id="set_batas_siang" name="jam_batas_siang" type="time" step="60" value="${esc(jamBatasSiang)}">
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>. Teknisi bisa absen dua kali sehari. Contoh: <b>12:00</b>.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
@@ -1799,6 +1804,7 @@
         const intervalSheets=Math.round(Number($('#set_interval_sheets').value));
         const retensi=Math.round(Number($('#set_retensi').value));
         const jamMulaiLembur=String($('#set_jam_mulai_lembur')?$('#set_jam_mulai_lembur').value:'17:00'||'17:00').trim();
+        const jamBatasSiang=String($('#set_batas_siang')?$('#set_batas_siang').value:'12:00'||'12:00').trim();
 
         clearFormErrors(form);
         const errs=[];
@@ -1807,6 +1813,7 @@
         if(!(intervalSheets>=1)) errs.push({el:$('#set_interval_sheets'), msg:'Interval sinkron minimal 1 menit.'});
         if(!(retensi>=0) || isNaN(retensi)) errs.push({el:$('#set_retensi'), msg:'Lama simpan riwayat harus 0 (nonaktif) atau lebih.'});
         if(!/^\d{2}:\d{2}$/.test(jamMulaiLembur)) errs.push({el:$('#set_jam_mulai_lembur'), msg:'Jam mulai lembur harus berupa jam yang valid (contoh 17:00).'});
+        if(!/^\d{2}:\d{2}$/.test(jamBatasSiang)) errs.push({el:$('#set_batas_siang'), msg:'Batas Pagi/Siang harus berupa jam yang valid (contoh 12:00).'});
         if(errs.length){
           errs.forEach(er=>showFieldError(er.el,er.msg));
           showFormAlert(form, errs.map(er=>er.msg));
@@ -1825,6 +1832,7 @@
             };
             await upsert('interval_qr', intervalQr);
             await upsert('jam_tutup_absen', jamTutup);
+            await upsert('jam_batas_siang', jamBatasSiang);
             await upsert('interval_sinkron_sheets', intervalSheets);
             await upsert('retensi_riwayat_hari', retensi);
             await upsert('jam_mulai_lembur', jamMulaiLembur);

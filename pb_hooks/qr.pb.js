@@ -27,8 +27,12 @@ routerAdd('POST', '/api/absen/scan', (e) => {
     if(minutesNow > (hh*60+mm)) return e.json(400,{message:'Lewat jam tutup absen'});
     const day = q.witaDateStr(wn);
     const uid = e.auth.id;
-    const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${uid}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59"`, '', 1, 0);
-    if(existing && existing.length) return e.json(400,{message:'Absen hari ini sudah ada'});
+    const absenLib = require(__hooks + '/lib/absen.js');
+    const batas = absenLib.batasSiang(e.app);
+    const hhmm = String(wn.getUTCHours()).padStart(2,'0') + ':' + String(wn.getUTCMinutes()).padStart(2,'0');
+    const sesi = absenLib.sesiOfTime(hhmm, batas);
+    const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${uid}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59" && diarsipkan = false`, '', 100, 0);
+    if((existing||[]).some(r => absenLib.sesiOf(r, batas) === sesi)) return e.json(400,{message:`Absen ${sesi} hari ini sudah ada`});
     const col = e.app.findCollectionByNameOrId('absen_hadir');
     const r = new Record(col);
     r.set('teknisi', uid); r.set('tanggal', day+' 00:00:00'); r.set('jam_masuk', new Date().toISOString());

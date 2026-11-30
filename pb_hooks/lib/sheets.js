@@ -62,6 +62,44 @@ function collectModule(app, name, headers, mapFn) {
   return { koleksi: name, nama: name, headers: headers.concat(['id']), rows };
 }
 
+// Field `pengaturan.nilai` bertipe JSON; di JSVM nilainya pembungkus
+// json.RawMessage, jadi harus dibuka dulu (lihat juga lib/absen.js).
+function nilaiPengaturan(v, defVal) {
+  if (v === null || v === undefined || v === '') return defVal;
+  if (typeof v === 'object') {
+    if (typeof v.value === 'function') {
+      try { v = v.value(); } catch (e) { v = ''; }
+    } else if (v.nilai !== undefined) v = v.nilai;
+    else if (v.value !== undefined) v = v.value;
+    else if (typeof v.string === 'function') {
+      try { v = v.string(); } catch (e) { v = ''; }
+    }
+  }
+  let s = String(v).trim();
+  if (s.length >= 2 && s.charAt(0) === '"' && s.charAt(s.length - 1) === '"') {
+    try { s = String(JSON.parse(s)); } catch (e) { s = s.slice(1, -1); }
+  }
+  return s === '' ? defVal : s;
+}
+
+// Sesi absen mengikuti pengaturan `jam_batas_siang` (WITA).
+function batasSiangOf(app) {
+  try {
+    if (!app || typeof app.findFirstRecordByFilter !== 'function') return '12:00';
+    const r = app.findFirstRecordByFilter('pengaturan', 'kunci = "jam_batas_siang"');
+    if (!r) return '12:00';
+    const v = typeof r.get === 'function' ? r.get('nilai') : r.getString('nilai');
+    const s = nilaiPengaturan(v, '12:00');
+    return /^\d{2}:\d{2}$/.test(s) ? s : '12:00';
+  } catch (e) { return '12:00'; }
+}
+
+function sesiAbsen(r, batas) {
+  let t = witaTimeOnly(r.getString('jam_masuk'));
+  if (!t) t = witaTimeOnly(r.getString('tanggal'));
+  return t && t < batas ? 'Pagi' : 'Siang';
+}
+
 // Rekap absen: nama teknisi di baris, tanggal (01..31) di kolom.
 // Kolom memakai nomor hari yang stabil agar sheet tidak menumpuk kolom
 // tanggal lama setiap bulan; hari di luar bulan berjalan dikosongkan.
@@ -78,6 +116,7 @@ function rekapAbsenModule(app) {
   for (let d = 1; d <= 31; d++) headers.push('Tgl ' + pad(d));
   headers.push('id');
 
+  const batas = batasSiangOf(app);
   const people = {};
   try {
     const users = app.findRecordsByFilter('users', '', '', 5000, 0);
@@ -101,7 +140,10 @@ function rekapAbsenModule(app) {
       if (!people[uid]) people[uid] = { nama: nameOf(app, 'users', uid), days: {}, id: uid };
       const status = r.getString('keterangan') || r.getString('metode') || 'Hadir';
       const jam = witaTimeOnly(r.getString('jam_masuk'));
-      const cell = jam ? `${status} ${jam}` : status;
+      const sesi = sesiAbsen(r, batas);
+      const cell = status === 'Hadir'
+        ? (jam ? `${sesi} ${jam}` : sesi)
+        : `${sesi} ${status}${jam ? ' ' + jam : ''}`;
       const old = people[uid].days[day];
       people[uid].days[day] = old && old !== cell ? `${old} | ${cell}` : cell;
     }
@@ -300,6 +342,7 @@ module.exports = {
   witaString,
   witaDateOnly,
   witaTimeOnly,
+  nilaiPengaturan,
   nameOf,
   collectModule,
   rekapAbsenModule,

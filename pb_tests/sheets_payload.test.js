@@ -71,8 +71,17 @@ function appMock(source) {
   assert.strictEqual(rekap.nama, 'Rekap Absen');
   assert.strictEqual(rekap.headers[0], 'nama');
   assert.strictEqual(rekap.headers[rekap.headers.length - 2], 'Tgl 31');
-  assert.strictEqual(rekap.rows[0][rekap.headers.indexOf('Tgl 05')], 'Hadir 08:12');
+  assert.strictEqual(rekap.rows[0][rekap.headers.indexOf('Tgl 05')], 'Pagi 08:12');
   assert.strictEqual(rekap.rows[0][rekap.headers.indexOf('Tgl 06')], '');
+
+  const appDuaSesi = appMock(Object.assign({}, data, {
+    absen_hadir: [
+      data.absen_hadir[0],
+      rec('a2', { teknisi: 'u2', tanggal: tanggalAbsen, jam_masuk: tanggalAbsen + ' 13:05:00', keterangan: 'Hadir', metode: 'QR', alasan: '', dicatat_oleh: 'u1' })
+    ]
+  }));
+  const rekapDua = sheets.rekapAbsenModule(appDuaSesi);
+  assert.strictEqual(rekapDua.rows[0][rekapDua.headers.indexOf('Tgl 05')], 'Pagi 08:12 | Siang 13:05');
 
   let captured = null;
   let calls = 0;

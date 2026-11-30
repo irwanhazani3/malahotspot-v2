@@ -18,14 +18,14 @@ function sheetsError(app, message) {
 cronAdd('sheets-sync', '* * * * *', () => {
   try {
     const app = $app;
-    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson } = require(__hooks + '/lib/sheets.js');
+    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan } = require(__hooks + '/lib/sheets.js');
 
     // --- interval setting ---
     let intervalMin = 5;
     try {
       const r = app.findFirstRecordByFilter('pengaturan', 'kunci = "interval_sinkron_sheets"');
-      const v = r.get('nilai');
-      if (v !== null && v !== undefined && v !== '') intervalMin = Number(v) || 5;
+      const v = nilaiPengaturan(r.get('nilai'), '');
+      if (v !== '') intervalMin = Number(v) || 5;
     } catch (e) {}
     intervalMin = Math.max(1, Math.min(1440, intervalMin));
 
@@ -33,7 +33,7 @@ cronAdd('sheets-sync', '* * * * *', () => {
     let lastSync = 0;
     try {
       const r = app.findFirstRecordByFilter('pengaturan', 'kunci = "sheets_last_sync"');
-      lastSync = Number(r.get('nilai') || 0) || 0;
+      lastSync = Number(nilaiPengaturan(r.get('nilai'), 0)) || 0;
     } catch (e) {}
 
     const now = Date.now();
@@ -101,7 +101,7 @@ routerAdd('POST', '/api/sheets/sync', (e) => {
     }
 
     const app = e.app;
-    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson } = require(__hooks + '/lib/sheets.js');
+    const { send, saveLastSync, clearSyncError, bodySnippet, responseJson, nilaiPengaturan } = require(__hooks + '/lib/sheets.js');
     const url = $os.getenv('SHEETS_WEBHOOK_URL');
     const token = $os.getenv('SHEETS_WEBHOOK_TOKEN');
     if (!url || !token) {

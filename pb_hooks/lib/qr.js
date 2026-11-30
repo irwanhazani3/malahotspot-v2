@@ -1,10 +1,27 @@
 // Modul helper QR absen — di-require DI DALAM callback hook.
 
+function _nilaiSettingQr(v, defVal){
+  if (v === null || v === undefined || v === '') return defVal;
+  if (typeof v === 'object') {
+    if (typeof v.value === 'function') {
+      try { v = v.value(); } catch(e) { v = ''; }
+    } else if (v.nilai !== undefined) v = v.nilai;
+    else if (v.value !== undefined) v = v.value;
+    else if (typeof v.string === 'function') {
+      try { v = v.string(); } catch(e) { v = ''; }
+    }
+  }
+  let s = String(v).trim();
+  if (s.length >= 2 && s.charAt(0) === '"' && s.charAt(s.length - 1) === '"') {
+    try { s = String(JSON.parse(s)); } catch(e) { s = s.slice(1, -1); }
+  }
+  return s === '' ? defVal : s;
+}
+
 function _getSettingQr(app, key, defVal){
   try {
     const rec = app.findFirstRecordByFilter('pengaturan', `kunci = "${key}"`);
-    const v = rec.get('nilai');
-    return (v === null || v === undefined || v === '') ? defVal : v;
+    return _nilaiSettingQr(rec.get('nilai'), defVal);
   } catch(e){ return defVal; }
 }
 

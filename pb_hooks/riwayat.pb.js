@@ -3,8 +3,7 @@
 function _getRiwayatSetting(app, key, defVal){
   try {
     const r = app.findFirstRecordByFilter('pengaturan', 'kunci = "' + key + '"');
-    const v = r.get('nilai');
-    return (v === null || v === undefined || v === '') ? defVal : v;
+    return require(__hooks + '/lib/sheets.js').nilaiPengaturan(r.get('nilai'), defVal);
   } catch (e) { return defVal; }
 }
 

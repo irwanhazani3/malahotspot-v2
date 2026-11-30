@@ -34,11 +34,15 @@ Sudah berjalan dan diuji:
   namanya tercetak di nota serta diekspor ke Sheets (kolom
   `teknisi_pendamping`). Apps Script perlu di-deploy ulang setelah kolom ini
   ditambahkan.
+- Absen dapat dicatat dua kali sehari: **Pagi** dan **Siang**. Batasnya diatur
+  admin lewat pengaturan `jam_batas_siang` (default `12:00`, 24 jam WITA).
+  Berlaku untuk QR, absen otomatis tugas, dan Izin/Sakit; maksimal satu absen
+  per sesi per teknisi per hari (WITA), tanggal date-only dan jam
+  `HH:MM WITA` di web maupun Sheets.
 - Sheet `Rekap Absen` menampilkan nama teknisi di baris dan tanggal
-  `Tgl 01`–`Tgl 31` di kolom (bulan berjalan WITA). Sel berisi status dan jam, misalnya
-  `Hadir 08:12`; tanggal di luar bulan berjalan dikosongkan.
-- Absen lewat QR, tugas, dan mandiri; maksimal satu absen per teknisi per hari
-  (WITA), tanggal date-only dan jam `HH:MM WITA` di web maupun Sheets.
+  `Tgl 01`–`Tgl 31` di kolom (bulan berjalan WITA). Sel berisi sesi dan jam,
+  misalnya `Pagi 08:12 | Siang 13:05` (Izin/Sakit tetap menyertakan
+  keterangannya); tanggal di luar bulan berjalan dikosongkan.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.
 - Sinkron arsip database ke Google Sheets secara terjadwal/manual; baris lama
   di spreadsheet tidak dihapus saat data web hilang.

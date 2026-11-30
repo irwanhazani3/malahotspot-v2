@@ -205,14 +205,19 @@ onRecordAfterUpdateSuccess((e) => {
       const newS = e.record.getString('status');
       if (oldS !== newS && progressed[col].indexOf(newS) !== -1) {
         const { absenTargets } = require(__hooks + '/lib/task_partner.js');
+        const absenLib = require(__hooks + '/lib/absen.js');
         const targets = absenTargets(e.record, col, auth);
         const wita = new Date(Date.now() + 8 * 3600 * 1000);
         const y = wita.getUTCFullYear(), m = String(wita.getUTCMonth() + 1).padStart(2, '0'), d = String(wita.getUTCDate()).padStart(2, '0');
         const day = `${y}-${m}-${d}`;
+        const batas = absenLib.batasSiang(e.app);
+        const hhmm = String(wita.getUTCHours()).padStart(2, '0') + ':' + String(wita.getUTCMinutes()).padStart(2, '0');
+        const sesi = absenLib.sesiOfTime(hhmm, batas);
         for (const uid of targets) {
           try {
-            const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${uid}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59"`, '', 1, 0);
-            if (!(existing && existing.length)) {
+            const existing = e.app.findRecordsByFilter('absen_hadir', `teknisi = "${uid}" && tanggal >= "${day} 00:00:00" && tanggal <= "${day} 23:59:59" && diarsipkan = false`, '', 100, 0);
+            const sudah = (existing || []).some(r => absenLib.absenDayOf(r) === day && absenLib.sesiOf(r, batas) === sesi);
+            if (!sudah) {
               const ac = e.app.findCollectionByNameOrId('absen_hadir');
               const r = new Record(ac);
               r.set('teknisi', uid); r.set('tanggal', day + ' 00:00:00'); r.set('jam_masuk', new Date().toISOString());
