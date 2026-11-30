@@ -449,7 +449,7 @@
       else if(state.view==='notifikasi') html=await notifikasiView();
       else html=await moduleView(state.view);
     }catch(e){ html=`<div class="card error">${esc(e.message||e)}</div>`; }
-    app.innerHTML=layout(html); bindNav(); bindActions(); watchTables();
+    app.innerHTML=layout(html); bindNav(); bindActions(); bindJamPickers(); watchTables();
   }
   async function onLogin(ev){ ev.preventDefault(); const fd=new FormData(ev.target); try{ await pb.authWithPassword(fd.get('identity'), fd.get('password')); state.cache={}; state.view='dashboard'; render(); }catch(e){ await refreshLogo(); $('#app').innerHTML=loginView(e.message||'Login gagal'); $('#loginForm').onsubmit=onLogin; } }
   function computeNotifTotal(){
@@ -754,15 +754,61 @@
     const v = Object.prototype.hasOwnProperty.call(rec,'nilai') ? rec.nilai : undefined;
     return (v===null||v===undefined||v==='') ? def : v;
   }
-  // Pilihan jam 24 jam (tanpa AM/PM). Nilai lama yang tidak ada di daftar
-  // tetap ditambahkan supaya pengaturan tersimpan tidak berubah sendiri.
-  function jamSelect(id, name, current, presets){
-    const nilai = /^\d{2}:\d{2}$/.test(String(current||'')) ? String(current) : '';
-    const daftar = [];
-    presets.forEach(j=>{ if(!daftar.includes(j)) daftar.push(j); });
-    if(nilai && !daftar.includes(nilai)) daftar.push(nilai);
-    const opsi = daftar.map(j=>`<option value="${esc(j)}" ${j===nilai?'selected':''}>${esc(j)}</option>`).join('');
-    return `<select id="${esc(id)}" name="${esc(name)}">${opsi}</select>`;
+  // Pemilih jam bergulir ala alarm HP: jam 00-23 dan menit 00-59, tanpa AM/PM.
+  // Nilai tersimpan di input hidden dengan format HH:MM.
+  function jamPicker(id, name, current){
+    const bag = String(current||'12:00').split(':');
+    const jam = /^\d{2}$/.test(bag[0]||'') ? bag[0] : '12';
+    const menit = /^\d{2}$/.test(bag[1]||'') ? bag[1] : '00';
+    const angka = (n)=>Array.from({length:n},(_,i)=>String(i).padStart(2,'0'));
+    const kolom = (part, nilai)=>`<div class="jam-wheel" data-part="${part}" tabindex="0" role="listbox" aria-label="${part==='jam'?'Jam':'Menit'}"><div class="jam-wheel-inner">${angka(part==='jam'?24:60).map(v=>`<button type="button" class="jam-wheel-item ${v===nilai?'active':''}" data-value="${v}" role="option" aria-selected="${v===nilai}">${v}</button>`).join('')}</div></div>`;
+    return `<div class="jam-picker" data-jam-picker="${esc(id)}"><input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(jam+':'+menit)}">${kolom('jam',jam)}<span class="jam-picker-sep">:</span>${kolom('menit',menit)}</div>`;
+  }
+  function bindJamPickers(){
+    $$('[data-jam-picker]').forEach(wrapper=>{
+      if(wrapper.dataset.bound==='1') return;
+      wrapper.dataset.bound='1';
+      const input = wrapper.querySelector('input[type="hidden"]');
+      const wheels = Array.from(wrapper.querySelectorAll('.jam-wheel'));
+      if(!input || wheels.length!==2) return;
+      const ITEM = 36;
+      const items = (w)=>Array.from(w.querySelectorAll('.jam-wheel-item'));
+      const geserKe = (w, nilai)=>{
+        const daftar = items(w);
+        const idx = daftar.findIndex(el=>el.dataset.value===nilai);
+        if(idx>=0) w.scrollTop = idx*ITEM;
+      };
+      const baca = ()=>{
+        const j = wheels[0].querySelector('.jam-wheel-item.active');
+        const m = wheels[1].querySelector('.jam-wheel-item.active');
+        input.value = `${(j&&j.dataset.value)||'12'}:${(m&&m.dataset.value)||'00'}`;
+      };
+      const nilaiAwal = String(input.value||'12:00').split(':');
+      wheels.forEach(w=>{
+        const nilai = w.dataset.part==='jam' ? nilaiAwal[0] : nilaiAwal[1];
+        geserKe(w, nilai);
+        const sinkron = ()=>{
+          const idx = Math.max(0, Math.round(w.scrollTop/ITEM));
+          items(w).forEach((el,i)=>el.classList.toggle('active', i===idx));
+          baca();
+        };
+        let timer=null;
+        w.addEventListener('scroll',()=>{ clearTimeout(timer); timer=setTimeout(sinkron,50); },{passive:true});
+        w.addEventListener('click',(ev)=>{
+          const item = ev.target.closest('.jam-wheel-item');
+          if(!item) return;
+          const idx = items(w).indexOf(item);
+          if(idx<0) return;
+          items(w).forEach((el,i)=>el.classList.toggle('active',i===idx));
+          baca();
+          w.scrollTo({top:idx*ITEM, behavior:'smooth'});
+        });
+        w.addEventListener('keydown',(ev)=>{
+          if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ ev.preventDefault(); w.scrollTop += ev.key==='ArrowDown'?ITEM:-ITEM; }
+        });
+        requestAnimationFrame(()=>{ geserKe(w,nilai); sinkron(); });
+      });
+    });
   }
   async function pengaturanView(){
     if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
@@ -783,7 +829,7 @@
     if(!/^\d{2}:\d{2}$/.test(jamMulaiLembur)) jamMulaiLembur='17:00';
     let jamBatasSiang = String(nilaiSetting(map['jam_batas_siang'],'12:00') || '12:00');
     if(!/^\d{2}:\d{2}$/.test(jamBatasSiang)) jamBatasSiang='12:00';
-    const jamPilihan = ['09:00','12:00','13:00','17:00'];
+    const contohJam = '09:00 / 12:00 / 13:00 / 17:00';
     const lastSyncVal = nilaiSetting(map['sheets_last_sync'],'');
     let lastSyncTxt = 'Belum pernah';
     if(lastSyncVal){
@@ -835,12 +881,12 @@
         <label for="set_interval_qr">Masa berlaku kode QR (detik)</label>
         <input id="set_interval_qr" name="interval_qr" type="number" min="5" step="1" value="${esc(String(intervalQr))}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Kode QR akan diperbarui otomatis setiap beberapa detik. Contoh umum: <b>30</b> detik.</div>
-        <label for="set_jam_tutup">Batas akhir absen (WITA, pilih jam 24 jam)</label>
-        ${jamSelect('set_jam_tutup','jam_tutup_absen',jamTutup,[...jamPilihan,'23:59'])}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Setelah jam ini, absen lewat QR tidak diterima. Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00 / 23:59</b> (tanpa AM/PM).</div>
-        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (WITA, pilih jam 24 jam)</label>
-        ${jamSelect('set_batas_siang','jam_batas_siang',jamBatasSiang,jamPilihan)}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>. Teknisi bisa absen dua kali sehari. Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00</b> (tanpa AM/PM).</div>
+        <label for="set_jam_tutup">Batas akhir absen (WITA, gulir jam)</label>
+        ${jamPicker('set_jam_tutup','jam_tutup_absen',jamTutup)}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP (tanpa AM/PM). Nilai tersimpan <code>HH:MM</code>, misalnya <b>${esc(contohJam)}</b> atau <b>23:59</b>. Setelah jam ini, absen lewat QR tidak diterima.</div>
+        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (WITA, gulir jam)</label>
+        ${jamPicker('set_batas_siang','jam_batas_siang',jamBatasSiang)}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP, misalnya <b>${esc(contohJam)}</b>. Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>; teknisi bisa absen dua kali sehari.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
@@ -863,9 +909,9 @@
       <div class="card">
         <h3 style="margin-top:0">Lembur</h3>
         <p class="muted" style="margin-top:-2px">Tentukan batas mulai jam lembur (WITA). Tugas yang <b>selesai</b> pada atau setelah jam ini akan masuk ke daftar <b>Tugas Lembur</b>.</p>
-        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, pilih jam 24 jam)</label>
-        ${jamSelect('set_jam_mulai_lembur','jam_mulai_lembur',jamMulaiLembur,jamPilihan)}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00</b> (tanpa AM/PM). Tugas yang selesai pada atau setelah jam itu dihitung lembur.</div>
+        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, gulir jam)</label>
+        ${jamPicker('set_jam_mulai_lembur','jam_mulai_lembur',jamMulaiLembur)}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP, misalnya <b>${esc(contohJam)}</b>. Tugas yang selesai pada atau setelah jam itu dihitung lembur.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Riwayat Aktivitas</h3>
