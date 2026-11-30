@@ -15,6 +15,10 @@ Sudah berjalan dan diuji:
   (batas minimum PocketBase 0.40+).
 - Admin aplikasi dapat mengubah nama, email, telepon, peran, status aktif, dan
   password akun dari menu **Akun**, tanpa login sebagai superuser PocketBase.
+- Logo aplikasi bisa diunggah admin dari menu **Pengaturan → Logo Aplikasi**.
+  Gambar dikompres di browser lalu tampil di sidebar, halaman masuk, dan nota
+  cetak; koleksi `gambar_logo` dapat dibaca publik tetapi hanya admin yang
+  dapat mengubahnya.
 - Peran dan hak akses per modul, arsip/pulihkan, serta Riwayat audit.
 - Tugas saya, penugasan admin, komentar tugas, pesan langsung, pengumuman.
 - Mutasi inventaris (Pengadaan/Pemakaian/Penyesuaian) dengan stok konsisten:

@@ -3,7 +3,7 @@
   const $ = (s,el=document)=>el.querySelector(s);
   const $$ = (s,el=document)=>Array.from(el.querySelectorAll(s));
   const esc = (s='')=>String(s==null?'':s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-  const state = { view:'dashboard', page:1, search:'', filterAktif:true, detail:null, cache:{}, notif:{total:0, by:{}} };
+  const state = { view:'dashboard', page:1, search:'', filterAktif:true, detail:null, cache:{}, notif:{total:0, by:{}}, logoUrl:'' };
 
   function witaDisplay(v){ if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v); const w=new Date(d.getTime()+8*3600*1000); const p=n=>String(n).padStart(2,'0'); return `${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())} ${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`; }
   function witaParts(v){ if(!v) return null; const d=new Date(v); if(isNaN(d)) return null; const w=new Date(d.getTime()+8*3600*1000); const p=n=>String(n).padStart(2,'0'); return {date:`${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())}`, time:`${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`}; }
@@ -341,12 +341,15 @@
     const currentLabel = (navItems.find(x=>x[0]===state.view)||['','Halaman'])[1];
     const isLight = document.documentElement.classList.contains('light');
     const themeLabel = isLight ? 'Mode Malam' : 'Mode Siang';
+    const brandLogo = state.logoUrl
+      ? `<div class="brand-logo has-logo"><img src="${esc(state.logoUrl)}" alt="Logo aplikasi"></div>`
+      : `<div class="brand-logo">RN</div>`;
     return `<div class="app app-shell">
       <aside class="sidebar" id="sidebar">
         <div class="sb-top">
           <div class="sb-brand">
             <div class="brand-left">
-              <div class="brand-logo">RN</div>
+              ${brandLogo}
               <div>
                 <div style="display:flex;align-items:center;gap:6px"><span class="brand-name">Malahotspot</span><span class="brand-tag">Admin</span></div>
                 <div class="brand-sub">Hotspot Management</div>
@@ -384,7 +387,10 @@
       <div id="toasts"></div>
     </div>`;
   }
-  function loginView(err=''){ return `<div class="login card"><h2 style="margin-top:0">Masuk</h2><p class="muted" style="margin-top:-4px">Malahotspot Admin</p>${err?`<div class="form-alert" role="alert"><b>Gagal masuk</b><ul><li>${esc(err)}</li></ul></div>`:''}<form id="loginForm" novalidate><label>Email / Identitas</label><input name="identity" placeholder="Masukkan email atau identitas" required autofocus><label>Kata sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><div style="margin-top:14px"><button class="btn btn-primary" type="submit" style="width:100%">Masuk</button></div></form></div>`; }
+  function loginView(err=''){
+    const logo = state.logoUrl ? `<div class="login-logo"><img src="${esc(state.logoUrl)}" alt="Logo aplikasi"></div>` : '';
+    return `<div class="login card">${logo}<h2 style="margin-top:0">Masuk</h2><p class="muted" style="margin-top:-4px">Malahotspot Admin</p>${err?`<div class="form-alert" role="alert"><b>Gagal masuk</b><ul><li>${esc(err)}</li></ul></div>`:''}<form id="loginForm" novalidate><label>Email / Identitas</label><input name="identity" placeholder="Masukkan email atau identitas" required autofocus><label>Kata sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><div style="margin-top:14px"><button class="btn btn-primary" type="submit" style="width:100%">Masuk</button></div></form></div>`;
+  }
 
   // Salin judul kolom ke setiap <td> sebagai data-label. Dipakai CSS mobile
   // untuk mengubah tabel menjadi kartu tanpa perlu mengubah semua template.
@@ -429,7 +435,9 @@
     tableObserver.observe(app,{childList:true,subtree:true});
   }
   async function render(){
-    const app=$('#app'); if(!(await ensureAuth())){ app.innerHTML=loginView(); $('#loginForm').onsubmit=onLogin; return; }
+    const app=$('#app');
+    await refreshLogo();
+    if(!(await ensureAuth())){ app.innerHTML=loginView(); $('#loginForm').onsubmit=onLogin; return; }
     await loadCache();
     let html=''; try{
       if(state.view==='dashboard') html=await dashboardView();
@@ -443,7 +451,7 @@
     }catch(e){ html=`<div class="card error">${esc(e.message||e)}</div>`; }
     app.innerHTML=layout(html); bindNav(); bindActions(); watchTables();
   }
-  async function onLogin(ev){ ev.preventDefault(); const fd=new FormData(ev.target); try{ await pb.authWithPassword(fd.get('identity'), fd.get('password')); state.cache={}; state.view='dashboard'; render(); }catch(e){ $('#app').innerHTML=loginView(e.message||'Login gagal'); $('#loginForm').onsubmit=onLogin; } }
+  async function onLogin(ev){ ev.preventDefault(); const fd=new FormData(ev.target); try{ await pb.authWithPassword(fd.get('identity'), fd.get('password')); state.cache={}; state.view='dashboard'; render(); }catch(e){ await refreshLogo(); $('#app').innerHTML=loginView(e.message||'Login gagal'); $('#loginForm').onsubmit=onLogin; } }
   function computeNotifTotal(){
     if(!state.notif || !state.notif.by) return 0;
     return Object.values(state.notif.by).reduce((a,b)=>a + (Number(b)||0), 0);
@@ -721,6 +729,26 @@
     }catch(e){}
     return map;
   }
+  async function getLogoRecord(){
+    try{
+      const list = await pb.collection('gambar_logo').getList(1,1,{sort:'-diubah_pada'});
+      return (list.items||[])[0] || null;
+    }catch(e){ return null; }
+  }
+  function logoFileName(rec){
+    const v = rec && rec.logo;
+    if(Array.isArray(v)) return v[0] || '';
+    return typeof v === 'string' ? v : '';
+  }
+  function logoUrlOf(rec, fresh=false){
+    const nama = logoFileName(rec);
+    if(!rec || !nama) return '';
+    const url = pb.fileUrl(rec, nama);
+    return fresh ? `${url}?t=${Date.now()}` : url;
+  }
+  async function refreshLogo(){
+    state.logoUrl = logoUrlOf(await getLogoRecord(), true);
+  }
   function nilaiSetting(rec, def){
     if(!rec) return def;
     const v = Object.prototype.hasOwnProperty.call(rec,'nilai') ? rec.nilai : undefined;
@@ -730,6 +758,9 @@
     if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
     const map = await getPengaturanMap();
     const rahasia = await getSecretMap();
+    const logoRec = await getLogoRecord();
+    const logoUrl = logoUrlOf(logoRec, true);
+    const logoNama = logoFileName(logoRec);
     const sheetsUrl = String(nilaiSetting(rahasia['sheets_webhook_url'],'') || '');
     const sheetsTokenAda = !!nilaiSetting(rahasia['sheets_webhook_token'],'');
     const intervalQr = Math.max(5, Number(nilaiSetting(map['interval_qr'],30)) || 30);
@@ -770,6 +801,22 @@
       ? `<div class="card sync-status failed"><div class="row" style="gap:8px"><span class="badge low">Gagal</span><b>Sinkron terakhir bermasalah</b></div><div class="error sync-detail">${esc(errMsg)}</div><div class="muted sync-detail">${errAt?`Tercatat ${esc(errAt)} WITA · `:''}Perbaiki lalu klik <b>Sinkronkan Sekarang</b>.</div></div>`
       : `<div class="card sync-status"><div class="row" style="gap:8px"><span class="badge ok">Normal</span><b>Tidak ada masalah sinkron</b></div><div class="muted sync-detail">Sinkron otomatis berjalan sesuai interval.</div></div>`;
     return `<div class="card"><h2 style="margin:0 0 6px">Pengaturan Sistem</h2><p class="muted" style="margin:0">Atur pengaturan aplikasi dengan mudah. Ubah nilai yang diinginkan lalu klik <b>Simpan Pengaturan</b>.</p></div>
+    <div class="card">
+      <h3 style="margin-top:0">Logo Aplikasi</h3>
+      <p class="muted" style="margin-top:-2px">Logo tampil di sidebar, halaman masuk, dan nota cetak. Gambar otomatis dikompres di browser sebelum diunggah (JPG/PNG/WebP, maksimal 2MB setelah kompresi).</p>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
+        <div class="logo-preview">${logoUrl?`<img src="${esc(logoUrl)}" alt="Pratinjau logo">`:'<span class="muted" style="font-size:.82rem;text-align:center">Belum<br>ada logo</span>'}</div>
+        <form id="logoForm" style="flex:1;min-width:240px" novalidate>
+          <label for="set_logo">Ganti logo</label>
+          <input id="set_logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp">
+          <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary" type="submit">Simpan Logo</button>
+            ${logoNama?`<button class="btn" type="button" id="hapusLogo">Hapus Logo</button>`:''}
+            <span class="muted" style="font-size:.82rem">${logoNama?`File saat ini: ${esc(logoNama)}`:'Belum ada logo tersimpan.'}</span>
+          </div>
+        </form>
+      </div>
+    </div>
     <form id="pengaturanForm" novalidate>
       <div class="card">
         <h3 style="margin-top:0">Absensi (QR)</h3>
@@ -1611,7 +1658,7 @@
       </style></head><body>
       <div class="no-print"><button onclick="window.print()">Cetak / Simpan PDF</button></div>
       <div class="nota">
-      <div class="header"><div><div class="brand">MalaHotspot</div><div class="muted">Nota Pekerjaan</div></div><div class="meta"><b>${escH(judul)}</b><div>No: ${escH(noNota)}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div></div></div>
+      <div class="header"><div><div class="brand" style="display:flex;align-items:center;gap:8px">${state.logoUrl?`<img src="${escH(state.logoUrl)}" alt="Logo" style="max-height:34px;max-width:130px;object-fit:contain">`:''}<span>MalaHotspot</span></div><div class="muted">Nota Pekerjaan</div></div><div class="meta"><b>${escH(judul)}</b><div>No: ${escH(noNota)}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div></div></div>
       <div class="grid">
         <div class="box"><b>Pelanggan</b><div>Nama: ${escH(pel.nama||'-')}</div><div>No/WA: ${escH(pel.nowa||'-')}</div><div>SN: ${escH(pel.sn_perangkat||'-')}</div><div>Koneksi: ${escH(pel.koneksi||'-')} ${pel.vlan?(' / VLAN '+escH(pel.vlan)):''}</div><div>Lokasi: ${escH(pel.keterangan_lokasi||'-')}</div></div>
         <div class="box"><b>Pekerjaan</b><div>Teknisi: ${escH(tek.nama||tek.email||'-')}</div><div>Teknisi Pendamping: ${escH(pend.nama||pend.email||'-')}</div><div>Tanggal: ${escH(tgl)}</div><div>Status: ${escH(rec.status||'-')}</div>${key==='perbaikan' && rec.gangguan ? `<div>Ref. Gangguan: ${escH((rec.expand&&rec.expand.gangguan&&rec.expand.gangguan.keluhan)||rec.gangguan)}</div>`:''}</div>
@@ -1872,6 +1919,43 @@
             render();
           }catch(e){ handleSubmitError(e,form); }
         });
+      };
+    }
+    const logoForm=$('#logoForm');
+    if(logoForm){
+      logoForm.onsubmit=async(ev)=>{
+        ev.preventDefault();
+        const input=logoForm.querySelector('input[name="logo"]');
+        const file=input && input.files && input.files[0];
+        clearFormErrors(logoForm);
+        if(!file){ showFieldError(input,'Pilih file logo terlebih dahulu.'); return; }
+        if(!/^image\/(jpeg|png|webp)$/i.test(file.type||'')){ showFieldError(input,'Format logo harus JPG, PNG, atau WebP.'); return; }
+        if(file.size > 15*1024*1024){ showFieldError(input,'Ukuran file sebelum kompresi maksimal 15MB.'); return; }
+        const btn=logoForm.querySelector('button[type="submit"]');
+        await withSubmitState(logoForm,btn,async()=>{
+          try{
+            const compressed = await compressImageFile(file,{maxW:512,maxH:512,maxBytes:1024*1024,quality:0.85});
+            const fd=new FormData();
+            fd.set('logo', compressed, compressed.name);
+            const rec=await getLogoRecord();
+            if(rec && rec.id) await pb.collection('gambar_logo').update(rec.id,fd);
+            else await pb.collection('gambar_logo').create(fd);
+            await refreshLogo();
+            toast('Logo berhasil disimpan');
+            render();
+          }catch(e){ handleSubmitError(e,logoForm); }
+        });
+      };
+      const hapusLogo=$('#hapusLogo');
+      if(hapusLogo) hapusLogo.onclick=async()=>{
+        if(!confirm('Hapus logo? Tampilan akan kembali ke logo bawaan.')) return;
+        try{
+          const rec=await getLogoRecord();
+          if(rec && rec.id) await pb.collection('gambar_logo').update(rec.id,{logo:null});
+          await refreshLogo();
+          toast('Logo dihapus');
+          render();
+        }catch(e){ toast(errorText(e)||'Gagal menghapus logo',{type:'error'}); }
       };
     }
     $('#bulkClear')&&($('#bulkClear').onclick=async()=>{
