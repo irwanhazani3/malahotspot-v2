@@ -105,28 +105,41 @@ Sudah berjalan dan diuji:
 
    **Ganti atau nonaktifkan akun ini sebelum produksi.**
 
-### Di Windows
+### Pakai Docker (Windows & Linux)
 
-1. Download `pocketbase.exe` Windows versi `0.40.6` dan letakkan di folder
-   project. Binary Windows tidak perlu di-commit.
+1. Install Docker Desktop di Windows (atau Docker Engine di Linux). Aktifkan
+   **Start Docker Desktop when you sign in** agar container otomatis jalan
+   setelah komputer restart. Tidak perlu `pocketbase.exe`, NSSM, atau winsw.
 2. Salin `.env.example` menjadi `.env` dan isi `QR_SECRET` (minimal). Bila
    memindahkan data, copy folder `pb_data` **saat server lama dalam keadaan
    mati**.
-3. Jalankan `start.bat` (double-click). Script memuat `.env` dan menyalakan
-   server di `0.0.0.0:8090`; buka `http://localhost:8090`.
-4. Agar server otomatis jalan setelah komputer restart, daftarkan
-   `pocketbase.exe` lewat NSSM/winsw atau Task Scheduler. Izinkan port 8090 di
-   Windows Firewall bila teknisi mengakses lewat LAN.
-5. Untuk HTTPS/akses dari luar, pakai `cloudflared.exe` dengan tunnel yang
-   sama. Jangan commit binary tunnel ini.
-6. Backup harian di Windows:
+3. Di folder project, jalankan:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\backup.ps1 D:\backup\malahotspot
+   docker compose up -d --build
    ```
 
-   Jadwalkan perintah tersebut lewat Task Scheduler. Retensinya sama dengan
-   `backup.sh`: 7 backup harian dan 4 mingguan.
+   Lalu buka `http://localhost:8090`. Compose menyalakan server di
+   `0.0.0.0:8090` dan membaca `.env` lewat `env_file`. Hentikan server lama
+   yang masih memakai port 8090 sebelum menjalankan compose. Izinkan port 8090
+   di Windows Firewall bila teknisi mengakses lewat LAN.
+4. `restart: unless-stopped` membuat server hidup otomatis setelah reboot.
+   Untuk HTTPS/akses dari luar, pakai `cloudflared` dengan tunnel yang sama
+   (bisa di host atau container terpisah). Jangan commit binary tunnel ini.
+5. Backup (hentikan dulu server agar file database konsisten):
+
+   ```powershell
+   docker compose stop pocketbase
+   docker compose run --rm backup
+   docker compose start pocketbase
+   ```
+
+   Arsip masuk ke `backups/pb_data-<waktu>.tar.gz`; 7 backup terakhir
+   disimpan, sisanya dihapus otomatis. `pb_data` bukan bagian dari image, jadi
+   aman saat image di-build ulang.
+
+> Catatan Linux: pastikan folder `pb_data` bisa ditulis oleh UID 1000:
+> `sudo chown -R 1000:1000 pb_data`.
 
 ## Sinkron ke Google Sheets
 
@@ -177,8 +190,13 @@ SHEETS_WEBHOOK_URL=https://script.google.com/macros/s/.../exec
 SHEETS_WEBHOOK_TOKEN=token-yang-sama-dengan-Script-Property-TOKEN
 ```
 
-Lalu muat ulang environment dan restart PocketBase (di Windows: jalankan ulang
-`start.bat`). Server mengirim body:
+Lalu restart container agar environment dibaca ulang:
+
+```bash
+docker compose restart pocketbase
+```
+
+Server mengirim body:
 
 ```json
 {"token":"...","retention":true,"modules":[{"koleksi":"...","nama":"...","headers":[],"rows":[]}]}

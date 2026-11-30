@@ -1,0 +1,29 @@
+services:
+  pocketbase:
+    build: .
+    container_name: malahotspot
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    env_file:
+      - .env
+    volumes:
+      - ./pb_data:/pb/pb_data
+      - ./backups:/backups
+
+  backup:
+    image: alpine:3.20
+    profiles: ["backup"]
+    volumes:
+      - ./pb_data:/data:ro
+      - ./backups:/backup
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /backup
+        file="/backup/pb_data-$$(date +%Y%m%d-%H%M%S).tar.gz"
+        tar czf "$$file" -C /data .
+        echo "Backup dibuat: $$file"
+        find /backup -maxdepth 1 -name 'pb_data-*.tar.gz' -type f \
+          | sort -r | tail -n +8 | while read old; do rm -f "$$old"; done
