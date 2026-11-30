@@ -754,6 +754,16 @@
     const v = Object.prototype.hasOwnProperty.call(rec,'nilai') ? rec.nilai : undefined;
     return (v===null||v===undefined||v==='') ? def : v;
   }
+  // Pilihan jam 24 jam (tanpa AM/PM). Nilai lama yang tidak ada di daftar
+  // tetap ditambahkan supaya pengaturan tersimpan tidak berubah sendiri.
+  function jamSelect(id, name, current, presets){
+    const nilai = /^\d{2}:\d{2}$/.test(String(current||'')) ? String(current) : '';
+    const daftar = [];
+    presets.forEach(j=>{ if(!daftar.includes(j)) daftar.push(j); });
+    if(nilai && !daftar.includes(nilai)) daftar.push(nilai);
+    const opsi = daftar.map(j=>`<option value="${esc(j)}" ${j===nilai?'selected':''}>${esc(j)}</option>`).join('');
+    return `<select id="${esc(id)}" name="${esc(name)}">${opsi}</select>`;
+  }
   async function pengaturanView(){
     if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
     const map = await getPengaturanMap();
@@ -773,6 +783,7 @@
     if(!/^\d{2}:\d{2}$/.test(jamMulaiLembur)) jamMulaiLembur='17:00';
     let jamBatasSiang = String(nilaiSetting(map['jam_batas_siang'],'12:00') || '12:00');
     if(!/^\d{2}:\d{2}$/.test(jamBatasSiang)) jamBatasSiang='12:00';
+    const jamPilihan = ['09:00','12:00','13:00','17:00'];
     const lastSyncVal = nilaiSetting(map['sheets_last_sync'],'');
     let lastSyncTxt = 'Belum pernah';
     if(lastSyncVal){
@@ -824,12 +835,12 @@
         <label for="set_interval_qr">Masa berlaku kode QR (detik)</label>
         <input id="set_interval_qr" name="interval_qr" type="number" min="5" step="1" value="${esc(String(intervalQr))}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Kode QR akan diperbarui otomatis setiap beberapa detik. Contoh umum: <b>30</b> detik.</div>
-        <label for="set_jam_tutup">Batas akhir absen (jam, WITA, format 24 jam)</label>
-        <input id="set_jam_tutup" name="jam_tutup_absen" type="time" step="60" value="${esc(jamTutup)}">
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Setelah jam ini, absen lewat QR tidak diterima. Contoh: <b>23:59</b> (format 24 jam).</div>
-        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (jam, WITA, format 24 jam)</label>
-        <input id="set_batas_siang" name="jam_batas_siang" type="time" step="60" value="${esc(jamBatasSiang)}">
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>. Teknisi bisa absen dua kali sehari. Contoh: <b>12:00</b>.</div>
+        <label for="set_jam_tutup">Batas akhir absen (WITA, pilih jam 24 jam)</label>
+        ${jamSelect('set_jam_tutup','jam_tutup_absen',jamTutup,[...jamPilihan,'23:59'])}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Setelah jam ini, absen lewat QR tidak diterima. Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00 / 23:59</b> (tanpa AM/PM).</div>
+        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (WITA, pilih jam 24 jam)</label>
+        ${jamSelect('set_batas_siang','jam_batas_siang',jamBatasSiang,jamPilihan)}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>. Teknisi bisa absen dua kali sehari. Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00</b> (tanpa AM/PM).</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
@@ -852,9 +863,9 @@
       <div class="card">
         <h3 style="margin-top:0">Lembur</h3>
         <p class="muted" style="margin-top:-2px">Tentukan batas mulai jam lembur (WITA). Tugas yang <b>selesai</b> pada atau setelah jam ini akan masuk ke daftar <b>Tugas Lembur</b>.</p>
-        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, format 24 jam)</label>
-        <input id="set_jam_mulai_lembur" name="jam_mulai_lembur" type="time" step="60" value="${esc(jamMulaiLembur)}">
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Contoh: <b>17:00</b> (format 24 jam) berarti tugas yang selesai pukul 17:00 atau lebih dihitung lembur.</div>
+        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, pilih jam 24 jam)</label>
+        ${jamSelect('set_jam_mulai_lembur','jam_mulai_lembur',jamMulaiLembur,jamPilihan)}
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Pilihan: <b>09:00 / 12:00 / 13:00 / 17:00</b> (tanpa AM/PM). Tugas yang selesai pada atau setelah jam itu dihitung lembur.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Riwayat Aktivitas</h3>

@@ -39,7 +39,9 @@ Sudah berjalan dan diuji:
   `teknisi_pendamping`). Apps Script perlu di-deploy ulang setelah kolom ini
   ditambahkan.
 - Absen dapat dicatat dua kali sehari: **Pagi** dan **Siang**. Batasnya diatur
-  admin lewat pengaturan `jam_batas_siang` (default `12:00`, 24 jam WITA).
+  admin lewat pengaturan `jam_batas_siang` (default `12:00`, WITA). Pilihan
+  jam di menu Pengaturan memakai format 24 jam tanpa AM/PM:
+  `09:00 / 12:00 / 13:00 / 17:00` (nilai lama di luar daftar tetap dipertahankan).
   Berlaku untuk QR, absen otomatis tugas, dan Izin/Sakit; maksimal satu absen
   per sesi per teknisi per hari (WITA), tanggal date-only dan jam
   `HH:MM WITA` di web maupun Sheets.
