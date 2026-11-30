@@ -41,19 +41,38 @@ onRecordAfterUpdateSuccess((e) => {
       let ov = null, nv = null;
       try { ov = JSON.parse(JSON.stringify(e.record.original())); } catch (_) {}
       try { nv = JSON.parse(JSON.stringify(e.record)); } catch (_) { nv = {}; }
+
+      // Lewati noise riwayat: update otomatis sistem yang hanya menandai
+      // material_tercatat=false->true pada tugas (tanpa perubahan bisnis lain).
+      let skipAutoMaterial = false;
       try {
-        const hcol = e.app.findCollectionByNameOrId('riwayat');
-        const r = new Record(hcol);
-        r.set('waktu', new Date().toISOString());
-        r.set('aktor', e.auth ? e.auth.id : '');
-        r.set('aksi', aksi);
-        r.set('modul', col);
-        r.set('record_id', e.record.id || '');
-        r.set('nilai_lama', ov);
-        r.set('nilai_baru', nv);
-        r.set('catatan', '');
-        e.app.save(r);
-      } catch (err) { console.log('[riwayat] gagal update', col, String(err)); }
+        if ((col === 'pemasangan' || col === 'perbaikan') && ov && nv) {
+          const oldMat = !!ov.material_tercatat;
+          const newMat = !!nv.material_tercatat;
+          if (!oldMat && newMat) {
+            const ignore = { material_tercatat: true, diubah_pada: true, updated: true };
+            const keys = Array.from(new Set(Object.keys(ov).concat(Object.keys(nv))));
+            const changed = keys.filter(k => !ignore[k] && JSON.stringify(ov[k]) !== JSON.stringify(nv[k]));
+            if (changed.length === 0) skipAutoMaterial = true;
+          }
+        }
+      } catch (_) {}
+
+      if (!skipAutoMaterial) {
+        try {
+          const hcol = e.app.findCollectionByNameOrId('riwayat');
+          const r = new Record(hcol);
+          r.set('waktu', new Date().toISOString());
+          r.set('aktor', e.auth ? e.auth.id : '');
+          r.set('aksi', aksi);
+          r.set('modul', col);
+          r.set('record_id', e.record.id || '');
+          r.set('nilai_lama', ov);
+          r.set('nilai_baru', nv);
+          r.set('catatan', '');
+          e.app.save(r);
+        } catch (err) { console.log('[riwayat] gagal update', col, String(err)); }
+      }
     } catch (err) { console.log('[hook update]', String(err)); }
   }
   e.next();
@@ -66,6 +85,9 @@ onRecordCreateRequest((e) => {
       const jenis = e.record.getString('jenis');
       const jumlah = Number(e.record.getFloat('jumlah') || 0);
       if (!(jumlah > 0)) throw new BadRequestError('Jumlah mutasi harus > 0');
+      if (['Pengadaan', 'Pemakaian', 'Penyesuaian'].indexOf(jenis) === -1) {
+        throw new BadRequestError('Jenis mutasi tidak dikenal');
+      }
       const role = e.auth ? e.auth.getString('role') : '';
       if (jenis === 'Penyesuaian' && role !== 'admin') throw new ForbiddenError('Penyesuaian stok hanya oleh admin');
       if (jenis === 'Penyesuaian' && !String(e.record.getString('keterangan') || '').trim()) throw new BadRequestError('Keterangan wajib untuk penyesuaian');
@@ -76,25 +98,30 @@ onRecordCreateRequest((e) => {
         e.record.set('arah_penyesuaian', '');
       }
       const barangId = e.record.getString('barang');
+      if (!barangId) throw new BadRequestError('Barang wajib dipilih');
       const barang = e.app.findRecordById('inventaris_non_perangkat', barangId);
       if (barang.getBool('diarsipkan')) throw new BadRequestError('Barang nonaktif tidak dapat dimutasi');
-      const sebelum = Number(barang.getFloat('stok') || 0);
-      let sesudah = sebelum;
-      if (jenis === 'Pengadaan') sesudah = sebelum + jumlah;
-      else if (jenis === 'Pemakaian') sesudah = sebelum - jumlah;
-      else if (jenis === 'Penyesuaian') {
-        const arah = String(e.record.getString('arah_penyesuaian') || '').trim();
-        if (arah === 'Kurang') sesudah = sebelum - jumlah;
-        else if (arah === 'Tambah') sesudah = sebelum + jumlah;
-        else {
-          const ket = String(e.record.getString('keterangan') || '').toLowerCase();
-          if (ket.includes('kurang') || ket.includes('minus') || ket.includes('turun') || ket.trim().startsWith('-')) sesudah = sebelum - jumlah; else sesudah = sebelum + jumlah;
-        }
-      }
-      if (sesudah < 0) throw new BadRequestError('Stok tidak boleh negatif');
-      e.record.set('stok_sebelum', sebelum);
-      e.record.set('stok_sesudah', sesudah);
       if (e.auth) e.record.set('dicatat_oleh', e.auth.id);
+
+      // Simulasikan seluruh riwayat (termasuk tanggal mundur). Jika ada
+      // langkah yang membuat stok negatif, mutasi ditolak sebelum disimpan.
+      const { validateMutationSave } = require(__hooks + '/lib/mutasi.js');
+      const hasil = validateMutationSave(e.app, e.record, null, 'create');
+      if (hasil && hasil.candidate) {
+        e.record.set('stok_sebelum', hasil.candidate.before);
+        e.record.set('stok_sesudah', hasil.candidate.after);
+      }
+    }
+    if (e.collection && e.collection.name === 'inventaris_perangkat') {
+      const { validateDeviceSN, composeDeviceInvNumber } = require(__hooks + '/lib/inventory.js');
+      composeDeviceInvNumber(e.record);
+      validateDeviceSN(e.app, e.record);
+    }
+    if (e.collection && e.collection.name === 'inventaris_non_perangkat') {
+      const { validateOpeningStock, validateStockItem, validateStockItemName } = require(__hooks + '/lib/inventory.js');
+      validateOpeningStock(e.record);
+      validateStockItem(e.record);
+      validateStockItemName(e.app, e.record);
     }
     if (e.collection && e.collection.name === 'perbaikan') {
       if (e.auth && e.auth.getString('role') === 'teknisi' && !e.record.getString('teknisi')) {
@@ -112,11 +139,34 @@ onRecordAfterCreateSuccess((e) => {
   try {
     if (e.record.collection().name === 'mutasi_inventaris') {
       const barangId = e.record.getString('barang');
-      const barang = e.app.findRecordById('inventaris_non_perangkat', barangId);
-      barang.set('stok', e.record.getFloat('stok_sesudah'));
-      e.app.save(barang);
+      const { recomputeStock } = require(__hooks + '/lib/mutasi.js');
+      recomputeStock(e.app, barangId);
     }
-  } catch (err) { console.log('[mutasi after create]', String(err)); }
+    if (e.record.collection().name === 'perbaikan') {
+      const gid = e.record.getString('gangguan');
+      if (gid) {
+        try {
+          const g = e.app.findRecordById('layanan_gangguan', gid);
+          if (String(g.getString('status')||'') === 'Baru') {
+            g.set('status', 'Ditindaklanjuti');
+            e.app.save(g);
+          }
+        } catch (e2) { console.log('[gangguan->ditindaklanjuti]', String(e2)); }
+      }
+    }
+  } catch (err) {
+    console.log('[mutasi after create]', String(err));
+    // Cadangan: setidaknya stok akhir tetap sesuai mutasi yang baru dibuat.
+    try {
+      const barangId = e.record.getString('barang');
+      const barang = e.app.findRecordById('inventaris_non_perangkat', barangId);
+      const sesudah = Number(e.record.getFloat('stok_sesudah') || 0);
+      if (Number(barang.getFloat('stok') || 0) !== sesudah) {
+        barang.set('stok', sesudah);
+        e.app.save(barang);
+      }
+    } catch (e2) { console.log('[mutasi after create fallback]', String(e2)); }
+  }
   e.next();
 });
 
@@ -128,6 +178,14 @@ onRecordUpdateRequest((e) => {
       if (oldStok !== newStok) {
         throw new BadRequestError('Stok hanya berubah melalui Mutasi Inventaris');
       }
+      const { validateStockItem, validateStockItemName } = require(__hooks + '/lib/inventory.js');
+      validateStockItem(e.record);
+      validateStockItemName(e.app, e.record);
+    }
+    if (e.collection && e.collection.name === 'inventaris_perangkat') {
+      const { validateDeviceSN, composeDeviceInvNumber } = require(__hooks + '/lib/inventory.js');
+      composeDeviceInvNumber(e.record);
+      validateDeviceSN(e.app, e.record);
     }
   } catch (err) {
     if (err instanceof BadRequestError || err instanceof ForbiddenError) throw err;
@@ -141,7 +199,7 @@ onRecordAfterUpdateSuccess((e) => {
   try {
     const col = e.record.collection().name;
     const auth = e.auth;
-    const progressed = { layanan_gangguan: ['Diproses', 'Selesai'], pemasangan: ['Dikerjakan', 'Selesai'], perbaikan: ['Diproses', 'Selesai'] };
+    const progressed = { layanan_gangguan: ['Ditindaklanjuti'], pemasangan: ['Dikerjakan', 'Selesai'], perbaikan: ['Diproses', 'Selesai'] };
     if (auth && progressed[col]) {
       const oldS = e.record.original().getString('status');
       const newS = e.record.getString('status');
@@ -164,8 +222,62 @@ onRecordAfterUpdateSuccess((e) => {
         }
       }
     }
+    if (col === 'perbaikan') {
+      const gid = e.record.getString('gangguan');
+      if (gid) {
+        try {
+          const g = e.app.findRecordById('layanan_gangguan', gid);
+          if (String(g.getString('status')||'') === 'Baru') {
+            g.set('status', 'Ditindaklanjuti');
+            e.app.save(g);
+          }
+        } catch (e2) { console.log('[gangguan->ditindaklanjuti]', String(e2)); }
+      }
+    }
   } catch (err) { console.log('[auto absen]', String(err)); }
   e.next();
+});
+
+routerAdd('POST', '/api/perangkat/:id/cabut', (e) => {
+  try {
+    const auth = e.auth;
+    if (!auth) return e.json(401, { message: 'Autentikasi diperlukan' });
+    const role = String(auth.getString('role') || '');
+    if (!['admin', 'teknisi'].includes(role)) return e.json(403, { message: 'Tidak diizinkan' });
+
+    const id = e.request.pathValue('id');
+    const dev = e.app.findRecordById('inventaris_perangkat', id);
+    const now = new Date().toISOString();
+    const w = new Date(Date.now() + 8 * 3600000);
+    const pad = n => String(n).padStart(2, '0');
+    const tanggal = `${w.getUTCFullYear()}-${pad(w.getUTCMonth()+1)}-${pad(w.getUTCDate())} 00:00:00`;
+
+    // Update perangkat
+    dev.set('kondisi', 'Cabutan');
+    dev.set('lokasi_pemegang', 'Kantor');
+    dev.set('diubah_pada', now);
+    e.app.save(dev);
+
+    // Tutup riwayat pemasangan aktif untuk perangkat ini
+    try {
+      const active = e.app.findRecordsByFilter('riwayat_pemasangan_perangkat', 'perangkat = {:did} && status = "Aktif"', '', 50, 0, { did: id });
+      for (const h of (active || [])) {
+        h.set('status', 'Dicabut');
+        h.set('tanggal_dilepas', tanggal);
+        const ket = String(h.getString('keterangan') || '');
+        const note = 'Dicabut manual ' + tanggal.slice(0, 10);
+        h.set('keterangan', ket ? (ket + ' | ' + note) : note);
+        e.app.save(h);
+      }
+    } catch (err) {
+      console.log('[cabut] riwayat', String(err));
+    }
+
+    return e.json(200, { ok: true, id, kondisi: 'Cabutan' });
+  } catch (err) {
+    console.log('[cabut]', String(err));
+    return e.json(400, { message: err && err.message ? err.message : 'Gagal mencabut perangkat' });
+  }
 });
 
 routerAdd('GET', '/api/app/ping', (e) => e.json(200, { ok: true, time: new Date().toISOString() }));
