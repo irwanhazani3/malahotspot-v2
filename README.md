@@ -15,12 +15,27 @@ Sudah berjalan dan diuji:
   (batas minimum PocketBase 0.40+).
 - Admin aplikasi dapat mengubah nama, email, telepon, peran, status aktif, dan
   password akun dari menu **Akun**, tanpa login sebagai superuser PocketBase.
+- Setiap tombol/fitur punya petunjuk: arahkan kursor di desktop atau tahan
+  tombolnya beberapa saat di HP. Petunjuk juga muncul saat tombol mendapat
+  fokus keyboard.
+- Menu **Pengaturan → Petunjuk Instalasi** berisi langkah lengkap Docker,
+  `.env`, pemindahan `pb_data`, superuser Dashboard, logo/jam, Google Sheets,
+  backup, update, dan masalah umum.
 - Logo aplikasi bisa diunggah admin dari menu **Pengaturan → Logo Aplikasi**.
   Gambar dikompres di browser lalu tampil di sidebar, halaman masuk, dan nota
   cetak; koleksi `gambar_logo` dapat dibaca publik tetapi hanya admin yang
   dapat mengubahnya.
 - Peran dan hak akses per modul, arsip/pulihkan, serta Riwayat audit.
+- Teknisi bisa masuk memakai **nama** atau email (kata sandi tetap wajib).
+  Nama disimpan juga sebagai `username` yang unik; bila ada nama sama, sistem
+  menambahkan akhiran `-2`, `-3`, dan seterusnya.
+- Menu **Profil Saya**: teknisi dapat mengubah kata sandi sendiri dengan
+  memasukkan kata sandi saat ini (langsung berlaku) dan mengajukan perubahan nama. Nama baru baru berlaku setelah admin
+  menyetujui usulannya; teknisi tidak dapat mengubah nama/role/status langsung.
 - Tugas saya, penugasan admin, komentar tugas, pesan langsung, pengumuman.
+  Bila dibuka admin, **Tugas Saya** menampilkan daftar teknisi aktif dan tugas
+  masing-masing (sebagai teknisi utama maupun pendamping); teknisi tetap
+  melihat tugasnya sendiri.
 - Mutasi inventaris (Pengadaan/Pemakaian/Penyesuaian) dengan stok konsisten:
   stok awal 0, hanya berubah lewat mutasi, dan perubahan yang membuat stok
   negatif di titik mana pun ditolak. Penyesuaian memakai **selisih**, bukan
@@ -40,9 +55,10 @@ Sudah berjalan dan diuji:
   ditambahkan.
 - Absen dapat dicatat dua kali sehari: **Pagi** dan **Siang**. Batasnya diatur
   admin lewat pengaturan `jam_batas_siang` (default `12:00`, WITA). Jam di menu
-  Pengaturan dipilih dengan **pemilih bergulir seperti alarm HP** (kolom jam
-  00–23 dan menit 00–59, tanpa AM/PM); nilai tersimpan sebagai `HH:MM`,
-  misalnya `09:00 / 12:00 / 13:00 / 17:00`.
+  Pengaturan bisa **diketik manual** sebagai `HH:MM` (tanpa AM/PM), atau dengan
+  mengklik panah ▾ di samping input untuk membuka **pemilih bergulir seperti
+  alarm HP** (jam 00–23 dan menit 00–59). Misalnya `09:00 / 12:00 / 13:00 /
+  17:00`.
   Berlaku untuk QR, absen otomatis tugas, dan Izin/Sakit; maksimal satu absen
   per sesi per teknisi per hari (WITA), tanggal date-only dan jam
   `HH:MM WITA` di web maupun Sheets.

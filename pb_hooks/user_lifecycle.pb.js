@@ -8,6 +8,12 @@ onRecordCreateRequest((e) => {
     try { body = e.requestInfo().body || {}; } catch (_) { body = {}; }
     const hasAktif = body && Object.prototype.hasOwnProperty.call(body, 'aktif');
     if (!hasAktif) e.record.set('aktif', true);
+    // Identitas login = nama teknisi (unik).
+    const { usernameUnik } = require(__hooks + '/lib/username.js');
+    const nama = e.record.getString('nama');
+    if (nama && !e.record.getString('username')) {
+      e.record.set('username', usernameUnik(e.app, nama, e.record.id || ''));
+    }
   } catch (err) { console.log('[user create aktif]', String(err)); }
   e.next();
 });
@@ -31,6 +37,12 @@ onRecordAuthWithPasswordRequest((e) => {
 onRecordUpdateRequest((e) => {
   if (!e.collection || e.collection.name !== 'users') { e.next(); return; }
   try {
+    const oldNama = e.record.original().getString('nama');
+    const newNama = e.record.getString('nama');
+    if (newNama && newNama !== oldNama) {
+      const { usernameUnik } = require(__hooks + '/lib/username.js');
+      e.record.set('username', usernameUnik(e.app, newNama, e.record.id));
+    }
     const oldAktif = e.record.original().getBool('aktif');
     const newAktif = e.record.getBool('aktif');
     if (oldAktif === true && newAktif === false) {

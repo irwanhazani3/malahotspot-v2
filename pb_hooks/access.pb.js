@@ -66,6 +66,17 @@ onRecordUpdateRequest((e) => {
     if (['pelanggan', 'inventaris_perangkat', 'inventaris_non_perangkat'].includes(name)) {
       if (!admin) throw new ForbiddenError('Perubahan data master oleh teknisi harus melalui usulan');
     }
+    if (name === 'users' && !admin) {
+      // Teknisi boleh mengubah kata sandi sendiri lewat halaman Profil Saya.
+      // Identitas dan hak akses hanya dapat diubah admin; perubahan nama wajib
+      // lewat usulan yang disetujui admin.
+      if (String(e.record.id) !== uid) throw new ForbiddenError('Hanya akun sendiri yang dapat diubah');
+      const berubah = (f) => String(e.record.original().getString(f)) !== String(e.record.getString(f));
+      if (berubah('nama')) throw new ForbiddenError('Nama hanya dapat diubah lewat usulan persetujuan admin');
+      if (berubah('username')) throw new ForbiddenError('Identitas login hanya dapat diubah admin');
+      if (berubah('role')) throw new ForbiddenError('Role hanya dapat diubah admin');
+      if (e.record.original().getBool('aktif') !== e.record.getBool('aktif')) throw new ForbiddenError('Status aktif hanya dapat diubah admin');
+    }
     if (name === 'mutasi_inventaris' && !admin) throw new ForbiddenError('Mutasi hanya dapat diubah admin');
     if (name === 'absen_hadir' && !admin) throw new ForbiddenError('Absen hanya dapat diubah admin');
     if ((name === 'pengaturan' || name === 'pengaturan_rahasia' || name === 'gambar_logo') && !admin) throw new ForbiddenError('Pengaturan hanya admin');

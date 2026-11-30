@@ -36,7 +36,10 @@ routerAdd('POST', '/api/usulan/{id}/decide', (e) => {
       return e.json(403,{message:'Penarikan hanya oleh pemohon'});
     }
     if(action === 'setujui' || action === 'ubah_setujui'){
-      let nilai = rec.get('nilai_usulan');
+      // Field JSON di JSVM dibaca sebagai pembungkus json.RawMessage.
+      const { nilaiPengaturan } = require(__hooks + '/lib/sheets.js');
+      let nilai = nilaiPengaturan(rec.get('nilai_usulan'), '{}');
+      try { nilai = JSON.parse(nilai); } catch (_) { nilai = {}; }
       if(action==='ubah_setujui' && body.nilai_usulan) nilai = body.nilai_usulan;
       const modul = rec.getString('modul'); const rid = rec.getString('record_id');
       const target = e.app.findRecordById(modul, rid);
@@ -47,6 +50,12 @@ routerAdd('POST', '/api/usulan/{id}/decide', (e) => {
           if(['id','collectionId','collectionName','dibuat_pada','diubah_pada','diarsipkan','diarsipkan_oleh','diarsipkan_pada','stok','stok_sebelum','stok_sesudah','dicatat_oleh','pemohon','peninjau','diputuskan','status'].includes(k)) continue;
           target.set(k, nilai[k]);
         }
+      }
+      // Usulan nama akun: nama dan identitas login selalu diperbarui bersama,
+      // dengan suffix otomatis bila nama tersebut sudah dipakai akun lain.
+      if(modul==='users' && target.getString('nama')){
+        const { usernameUnik } = require(__hooks + '/lib/username.js');
+        target.set('username', usernameUnik(e.app, target.getString('nama'), rid));
       }
       e.app.save(target);
       rec.set('status','Disetujui'); rec.set('peninjau', e.auth.id); rec.set('diputuskan', new Date().toISOString()); if(action==='ubah_setujui') rec.set('nilai_usulan', nilai);

@@ -56,7 +56,7 @@
     barang:'Barang', jenis:'Jenis Mutasi', jumlah:'Jumlah', arah_penyesuaian:'Arah Penyesuaian',
     referensi_modul:'Referensi Modul', referensi_id:'Referensi ID', modul:'Modul', record_id:'Record ID',
     nilai_usulan:'Nilai Usulan', alasan_tolak:'Alasan Tolak', email:'Email', telepon:'Telepon',
-    role:'Role', aktif:'Aktif', password:'Password', passwordConfirm:'Konfirmasi Password',
+    role:'Role', aktif:'Aktif', password:'Password', passwordConfirm:'Konfirmasi Password', oldPassword:'Kata sandi saat ini',
     judul:'Judul', isi:'Isi', pembuat:'Pembuat', penerima:'Penerima', foto:'Foto',
     material_pemakaian:'Material Non-Perangkat',
     kunci:'Kunci', nilai:'Nilai', dibuat_pada:'Dibuat Pada', diubah_pada:'Diubah Pada'
@@ -327,9 +327,186 @@
     {key:'riwayat', label:'Riwayat', admin:true, cols:['waktu','aktor','aksi','modul','record_id']},
   ];
 
+  // Petunjuk untuk semua tombol/fitur. Dipakai oleh tooltip desktop (hover/fokus)
+  // maupun tahan lama di layar sentuh.
+  const TIPS = {
+    'id:btnNew':'Buat data baru pada modul yang sedang dibuka. Isi field wajib lalu klik Simpan.',
+    'id:btnSearch':'Jalankan pencarian berdasarkan kata kunci di kolom Cari. Menekan Enter di kolom tersebut juga menjalankan pencarian.',
+    'id:prevPage':'Tampilkan halaman sebelumnya pada daftar data.',
+    'id:nextPage':'Tampilkan halaman berikutnya pada daftar data.',
+    'id:backBtn':'Kembali ke daftar. Perubahan pada halaman detail yang belum disimpan tidak dipakai.',
+    'id:arcBtn':'Arsipkan/nonaktifkan data ini agar tidak muncul di daftar aktif. Klik lagi saat sudah diarsipkan untuk memulihkannya.',
+    'id:cabutBtn':'Cabut mesin: kondisi menjadi Cabutan, lokasi Kantor, dan riwayat aktif ditutup.',
+    'id:cabut':'Cabut mesin ini: kondisi menjadi Cabutan, lokasi Kantor, dan riwayat aktif ditutup.',
+    'id:cetakBtn':'Cetak nota Pemasangan/Perbaikan atau simpan sebagai PDF melalui dialog browser.',
+    'id:ambilGangguan':'Ambil gangguan ini sebagai teknisi utama. Status menjadi Ditindaklanjuti dan satu Perbaikan dibuat otomatis (idempoten).',
+    'id:buatPerbaikanDariGangguan':'Buka Perbaikan yang sudah terhubung ke gangguan ini, atau buat satu jika belum ada.',
+    'id:genQr':'Buat/perbarui kode QR absen. Masa berlaku mengikuti pengaturan interval QR.',
+    'id:refreshToday':'Muat ulang daftar absen hari ini (WITA) langsung dari server.',
+    'id:scanQrBtn':'Pindai QR absen memakai kamera. Hasil pemindaian langsung dicatat sebagai kehadiran.',
+    'id:enableBrowserNotif':'Minta izin notifikasi browser agar pemberitahuan tugas tetap muncul meski halaman tidak sedang dibuka.',
+    'id:syncSheetsNow':'Uji koneksi dan kirim data ke Google Sheets sekarang, tanpa menunggu jadwal sinkron otomatis.',
+    'id:clearRiwayat':'Hapus log riwayat sesuai rentang yang dipilih. Tindakan ini tidak dapat dibatalkan.',
+    'id:uApprove':'Setujui usulan perubahan apa adanya.',
+    'id:uApproveEdit':'Ubah nilai usulan dalam format JSON lalu setujui perubahan tersebut.',
+    'id:uReject':'Tolak usulan dan simpan alasan penolakannya.',
+    'id:uWithdraw':'Tarik kembali usulan yang Anda kirim sebelum diputuskan admin.',
+    'id:kirimUsulPelanggan':'Kirim usulan perpindahan pelanggan pada pemasangan ini untuk disetujui admin.',
+    'id:bulkReassign':'Pindahkan semua teknisi utama pada daftar yang sedang ditampilkan ke teknisi yang dipilih.',
+    'id:bulkClear':'Kosongkan teknisi utama pada semua baris yang sedang ditampilkan.',
+    'id:addMaterialRow':'Tambah baris material non-perangkat. Stok dikurangi otomatis sekali saat tugas disimpan dengan status Selesai.',
+    'id:hapusLogo':'Hapus logo yang diunggah. Tampilan kembali memakai logo bawaan.',
+    'id:bukaPanduanInstalasi':'Buka panduan instalasi lengkap: Docker, .env, data, login, Sheets, backup, dan pembaruan.',
+    'id:simpanPassword':'Simpan kata sandi baru Anda sendiri. Berlaku langsung, minimal 8 karakter.',
+    'id:kirimUsulNama':'Ajukan nama baru. Nama dipakai sebagai identitas login dan hanya berlaku setelah disetujui admin.',
+    'id:themeToggle':'Ganti tampilan antara mode siang dan mode malam.',
+    'id:btnNotif':'Lihat notifikasi terbaru. Angka pada badge menandakan jumlah notifikasi yang belum dibaca.',
+    'id:menuToggle':'Buka atau tutup menu navigasi, terutama pada layar kecil.',
+    'action:toggle-quick-pelanggan':'Buka form singkat untuk menambah pelanggan baru tanpa meninggalkan form ini.',
+    'action:save-quick-pelanggan':'Simpan pelanggan baru lalu pilih otomatis pada form utama.',
+    'action:cancel-quick-pelanggan':'Tutup form pelanggan cepat tanpa menyimpan isian.',
+    'class:mat-remove':'Hapus baris material ini dari tugas.',
+    'class:jam-toggle':'Buka pemilih jam bergulir (jam 00–23 dan menit 00–59). Jam juga tetap bisa diketik manual.',
+    'open:layanan_gangguan':'Buka detail gangguan untuk melihat keluhan, status, teknisi utama, dan pendamping.',
+    'open:perbaikan':'Buka detail perbaikan untuk melihat tindakan, teknisi, dan mencetak nota.',
+    'open:pemasangan':'Buka detail pemasangan untuk melihat pelanggan, perangkat, dan mencetak nota.',
+    'open:usulan_perubahan':'Buka usulan perubahan untuk meninjau nilainya lalu menyetujui atau menolak.',
+    'open:absen_hadir':'Buka detail absen untuk melihat tanggal, sesi Pagi/Siang, jam, dan metode.',
+    'open:inventaris_perangkat':'Buka detail perangkat untuk melihat nomor INV, SN, kondisi, dan lokasi pemegang.',
+    'open:inventaris_non_perangkat':'Buka detail barang untuk melihat stok dan stok minimum.',
+    'open:mutasi_inventaris':'Buka detail mutasi untuk melihat jenis, jumlah, dan stok sebelum/sesudah.',
+    'text:Masuk':'Masuk memakai email atau identitas dan kata sandi yang terdaftar.',
+    'text:+ Tambah':'Buat data baru pada modul ini.',
+    'text:Cari':'Jalankan pencarian dengan kata kunci yang ditulis di kolom Cari.',
+    'text:Prev':'Tampilkan halaman sebelumnya.',
+    'text:Next':'Tampilkan halaman berikutnya.',
+    'text:Simpan':'Simpan perubahan pada form ini.',
+    'text:Kirim':'Kirim catatan izin/sakit untuk hari ini.',
+    'text:Kirim Komentar':'Tambahkan komentar pada tugas ini. Foto opsional dikompres otomatis sebelum diunggah.',
+    'text:Kirim Pengumuman':'Terbitkan pengumuman untuk seluruh pengguna.',
+    'text:Kirim Pesan':'Kirim pesan langsung ke penerima yang dipilih.',
+    'text:Kirim Usulan':'Kirim usulan perubahan pelanggan untuk disetujui admin.',
+    'text:Simpan & Pilih':'Simpan pelanggan baru lalu pilih otomatis pada form.',
+    'text:Batal':'Tutup form tanpa menyimpan perubahan.',
+    'text:Simpan Logo':'Unggah logo aplikasi. Format JPG/PNG/WebP dikompres di browser sebelum disimpan.',
+    'text:Simpan Pengaturan':'Simpan semua pengaturan sistem, absen, lembur, retensi, dan koneksi Sheets.',
+    'text:Uji koneksi / Sinkronkan Sekarang':'Uji koneksi dan kirim data ke Google Sheets sekarang juga.',
+    'text:Cetak Nota':'Cetak nota atau simpan sebagai PDF.',
+    'text:Cetak / Simpan PDF':'Buka dialog cetak browser; pilih Simpan sebagai PDF untuk menghasilkan berkas PDF.',
+    'text:Hapus':'Hapus item ini dari daftar atau form.',
+    'text:Cabut':'Cabut mesin: kondisi Cabutan, lokasi Kantor, riwayat aktif ditutup.',
+    'text:Ambil Tugas':'Ambil tugas ini sebagai teknisi utama; Perbaikan dibuat otomatis untuk gangguan.',
+    'text:Buka':'Buka detail data ini untuk dilihat, diubah, dicetak, atau diarsipkan.',
+    'text:Buka Pesan':'Buka percakapan pesan ini.',
+    'text:Lihat Pengumuman':'Buka isi pengumuman secara lengkap.',
+    'text:Buka/Buat Perbaikan':'Buka Perbaikan yang sudah ada untuk gangguan ini, atau buat satu jika belum ada.',
+    'text:Kosongkan Semua':'Kosongkan teknisi utama pada semua baris yang ditampilkan.',
+    'text:Pindahkan Semua':'Pindahkan teknisi utama pada semua baris ke teknisi yang dipilih.',
+    'text:Hapus Riwayat':'Hapus log riwayat sesuai rentang yang dipilih (admin).',
+    'text:Setujui':'Setujui usulan perubahan apa adanya.',
+    'text:Ubah lalu Setujui':'Ubah nilai usulan (JSON) lalu setujui.',
+    'text:Tolak':'Tolak usulan dan simpan alasannya.',
+    'text:Tarik Usulan Saya':'Tarik kembali usulan yang Anda kirim.',
+    'text:+ Tambah Material':'Tambah baris material yang pemakaiannya dicatat otomatis saat tugas Selesai.',
+    'text:+ Tambah Pelanggan Baru':'Buka form singkat pelanggan baru tanpa meninggalkan halaman ini.',
+    'text:Petunjuk Instalasi':'Buka panduan instalasi lengkap di bawah halaman Pengaturan.'
+  };
+  const NAV_TIPS = {
+    dashboard:'Ringkasan data dan pintasan ke modul utama.',
+    tugas_saya:'Teknisi melihat tugasnya sendiri. Admin melihat daftar teknisi aktif beserta tugas masing-masing, sebagai utama maupun pendamping.',
+    tugas_lembur:'Tugas yang selesai pada atau setelah jam mulai lembur.',
+    qr_absen:'Absen kehadiran dengan QR; lihat kode QR dan absen hari ini (WITA).',
+    pengumuman:'Pengumuman dari admin. Admin juga bisa membuat pengumuman baru.',
+    pesan:'Pesan langsung antar pengguna.',
+    users:'Kelola akun, peran, status aktif, dan kata sandi (admin).',
+    pelanggan:'Data pelanggan, kontak, dan lokasi hotspot.',
+    layanan_gangguan:'Laporan gangguan sebagai notice. Teknisi dapat mengambil tugas; Perbaikan dibuat otomatis.',
+    perbaikan:'Tugas perbaikan beserta teknisi utama dan teknisi pendamping.',
+    pemasangan:'Tugas pemasangan perangkat baru ke pelanggan.',
+    absen_hadir:'Catatan absen Pagi/Siang, Izin/Sakit, jam, dan metode absen.',
+    inventaris_perangkat:'Inventaris perangkat: nomor INV, SN, kondisi, dan lokasi pemegang.',
+    inventaris_non_perangkat:'Inventaris barang habis pakai beserta stok dan stok minimum.',
+    mutasi_inventaris:'Riwayat Pengadaan/Pemakaian/Penyesuaian. Stok hanya berubah lewat mutasi.',
+    usulan_perubahan:'Usulan perubahan teknisi yang menunggu keputusan admin.',
+    pengaturan:'Pengaturan sistem, logo, jam absen, koneksi Sheets, dan panduan instalasi (admin).',
+    riwayat:'Log aktivitas. Bisa difilter dan dihapus per rentang waktu (admin).',
+    profil:'Lihat profil, ubah kata sandi sendiri, dan ajukan perubahan nama untuk disetujui admin.',
+    logout:'Keluar dari akun yang sedang digunakan.'
+  };
+  let tipEl=null, tipTimer=null, tipHideTimer=null, tipAktif=null, tipSentuhan=false, tipSentuhanEl=null;
+  function tipFor(el){
+    if(el.dataset.tip) return el.dataset.tip;
+    const id=el.id, act=el.dataset.action, nav=el.dataset.nav;
+    const open=(el.dataset.open||'').split(':')[0];
+    const teks=(el.textContent||el.innerText||'').replace(/\s+/g,' ').trim();
+    if(nav && NAV_TIPS[nav]) return NAV_TIPS[nav];
+    if(el.hasAttribute('data-cabut')) return TIPS['id:cabut'];
+    if(el.hasAttribute('data-ann-arc')) return 'Arsipkan atau pulihkan pengumuman ini.';
+    if(el.classList.contains('mat-remove')) return TIPS['class:mat-remove'];
+    if(el.classList.contains('jam-toggle')) return TIPS['class:jam-toggle'];
+    return TIPS['id:'+id] || TIPS['action:'+act] || TIPS['open:'+open] || TIPS['text:'+teks]
+      || (teks ? `Klik untuk "${teks}".` : 'Klik untuk menjalankan aksi ini.');
+  }
+  function sembunyiTip(){
+    if(tipEl) tipEl.classList.remove('show');
+    tipAktif=null;
+  }
+  function lepasSentuhan(){
+    clearTimeout(tipTimer);
+    if(tipSentuhan) tipHideTimer=setTimeout(sembunyiTip,2500);
+    else tipSentuhanEl=null;
+  }
+  function tampilTip(el){
+    if(!el || !el.isConnected) return;
+    const isi=tipFor(el);
+    if(!isi) return;
+    if(!tipEl){
+      tipEl=document.createElement('div'); tipEl.id='featureTip'; document.body.appendChild(tipEl);
+    }
+    const judul=el.dataset.tipTitle || el.getAttribute('aria-label') || (el.textContent||'').replace(/\s+/g,' ').trim() || 'Petunjuk';
+    tipEl.innerHTML=`<b>${esc(judul)}</b><div>${esc(isi)}</div>`;
+    tipEl.classList.add('show');
+    tipAktif=el;
+    const r=el.getBoundingClientRect();
+    const w=tipEl.offsetWidth, h=tipEl.offsetHeight;
+    let left=r.left+r.width/2-w/2;
+    left=Math.max(8,Math.min(left,window.innerWidth-w-8));
+    let top=r.top-h-8;
+    if(top<8) top=r.bottom+8;
+    if(top+h>window.innerHeight-8) top=Math.max(8,window.innerHeight-h-8);
+    tipEl.style.left=left+'px'; tipEl.style.top=top+'px';
+  }
+  function bindTooltips(){
+    if(window.__malahotspotTipsBound) return;
+    window.__malahotspotTipsBound=true;
+    const tipTarget=(e)=>{ const t=e.target && e.target.closest ? e.target.closest('[data-tip],button,[role="button"][tabindex]') : null; return t && t.isConnected ? t : null; };
+    document.addEventListener('mouseover',(e)=>{ const el=tipTarget(e); if(el && el!==tipAktif) tampilTip(el); });
+    document.addEventListener('mouseout',(e)=>{ const el=tipTarget(e); if(el && (!e.relatedTarget || !el.contains(e.relatedTarget))) sembunyiTip(); });
+    document.addEventListener('focusin',(e)=>{ const el=tipTarget(e); if(el) tampilTip(el); });
+    document.addEventListener('focusout',()=>sembunyiTip());
+    document.addEventListener('touchstart',(e)=>{
+      const el=tipTarget(e); if(!el) return;
+      clearTimeout(tipHideTimer); clearTimeout(tipTimer);
+      tipSentuhan=false; tipSentuhanEl=el;
+      tipTimer=setTimeout(()=>{ tipSentuhan=true; tampilTip(el); },450);
+    },{passive:true});
+    document.addEventListener('touchend',lepasSentuhan,{passive:true});
+    document.addEventListener('touchcancel',lepasSentuhan,{passive:true});
+    document.addEventListener('touchmove',()=>{ clearTimeout(tipTimer); tipSentuhan=false; tipSentuhanEl=null; sembunyiTip(); },{passive:true});
+    // Kalau petunjuk muncul karena tahan lama, jangan jalankan aksi tombolnya.
+    document.addEventListener('click',(e)=>{
+      if(!tipSentuhan || !tipSentuhanEl) return;
+      const el=tipTarget(e);
+      if(el===tipSentuhanEl){ e.preventDefault(); e.stopImmediatePropagation(); }
+      tipSentuhan=false; tipSentuhanEl=null;
+    },true);
+    document.addEventListener('scroll',sembunyiTip,true);
+    document.addEventListener('contextmenu',(e)=>{ if(tipTarget(e)) e.preventDefault(); });
+  }
+
   function layout(content){
     const u=me();
-    const navItems=[['dashboard','Dashboard'],['tugas_saya','Tugas Saya'],['tugas_lembur','Tugas Lembur'],['qr_absen','QR Absen'],['pengumuman','Pengumuman'],['pesan','Pesan'],...MODULES.filter(m=>!m.admin||isAdmin()).map(m=>[m.key,m.label]),['logout','Keluar']];
+    const navItems=[['dashboard','Dashboard'],['tugas_saya','Tugas Saya'],['tugas_lembur','Tugas Lembur'],['qr_absen','QR Absen'],['pengumuman','Pengumuman'],['pesan','Pesan'],['profil','Profil Saya'],...MODULES.filter(m=>!m.admin||isAdmin()).map(m=>[m.key,m.label]),['logout','Keluar']];
     const nav = navItems.map(([k,l])=>{
       const c = (state.notif && state.notif.by && state.notif.by[k]) || 0;
       const badge = `<span id="navBadge-${esc(k)}" class="notif-badge nav-badge" data-key="${esc(k)}" style="${c>0?'':'display:none'}">${c>99?'99+':c}</span>`;
@@ -389,7 +566,48 @@
   }
   function loginView(err=''){
     const logo = state.logoUrl ? `<div class="login-logo"><img src="${esc(state.logoUrl)}" alt="Logo aplikasi"></div>` : '';
-    return `<div class="login card">${logo}<h2 style="margin-top:0">Masuk</h2><p class="muted" style="margin-top:-4px">Malahotspot Admin</p>${err?`<div class="form-alert" role="alert"><b>Gagal masuk</b><ul><li>${esc(err)}</li></ul></div>`:''}<form id="loginForm" novalidate><label>Email / Identitas</label><input name="identity" placeholder="Masukkan email atau identitas" required autofocus><label>Kata sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><div style="margin-top:14px"><button class="btn btn-primary" type="submit" style="width:100%">Masuk</button></div></form></div>`;
+    return `<div class="login card">${logo}<h2 style="margin-top:0">Masuk</h2><p class="muted" style="margin-top:-4px">Malahotspot Admin</p>${err?`<div class="form-alert" role="alert"><b>Gagal masuk</b><ul><li>${esc(err)}</li></ul></div>`:''}<form id="loginForm" novalidate><label>Nama / Email</label><input name="identity" placeholder="Nama teknisi atau email" required autofocus><div class="muted" style="font-size:.8rem;margin-top:4px">Teknisi bisa masuk memakai nama, misalnya <b>Budi Santoso</b>, atau email.</div><label>Kata sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><div style="margin-top:14px"><button class="btn btn-primary" type="submit" style="width:100%">Masuk</button></div></form></div>`;
+  }
+
+  async function profilView(){
+    const u=me(); const uid=u.id;
+    let menunggu=null;
+    try{
+      const r=await pb.collection('usulan_perubahan').getList(1,5,{filter:`modul = "users" && record_id = "${uid}" && status = "Menunggu"`,sort:'-dibuat_pada'});
+      menunggu=r.items[0]||null;
+    }catch(e){}
+    return `<div class="card">
+      <h2 style="margin:0 0 6px">Profil Saya</h2>
+      <p class="muted" style="margin:0">Masuk memakai <b>${esc(u.nama||u.email||'nama Anda')}</b> atau email. Kata sandi bisa diubah sendiri; perubahan nama wajib disetujui admin.</p>
+      <div class="row" style="gap:16px;flex-wrap:wrap;margin-top:12px">
+        <div><div class="muted" style="font-size:.8rem">Nama</div><div style="font-weight:650">${esc(u.nama||'-')}</div></div>
+        <div><div class="muted" style="font-size:.8rem">Email</div><div>${esc(u.email||'-')}</div></div>
+        <div><div class="muted" style="font-size:.8rem">Peran</div><div>${esc(u.role||'-')}</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Ubah Kata Sandi</h3>
+      <p class="muted" style="margin-top:-2px">Berlaku langsung tanpa persetujuan. Minimal 8 karakter.</p>
+      <form id="profilPasswordForm" novalidate>
+        <label for="pwLama">Kata sandi saat ini</label>
+        <input id="pwLama" name="oldPassword" type="password" autocomplete="current-password" required>
+        <label for="pwBaru">Kata sandi baru</label>
+        <input id="pwBaru" name="password" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="pwKonfirmasi">Konfirmasi kata sandi baru</label>
+        <input id="pwKonfirmasi" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" required>
+        <div class="form-actions" style="margin-top:12px"><button class="btn btn-primary" type="submit" id="simpanPassword">Simpan Kata Sandi</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Usulkan Perubahan Nama</h3>
+      <p class="muted" style="margin-top:-2px">Nama dipakai sebagai identitas login. Perubahan baru berlaku setelah admin menyetujui usulan.</p>
+      ${menunggu?`<div class="form-alert" role="status"><b>Menunggu persetujuan admin</b><ul><li>${esc(JSON.stringify(menunggu.nilai_usulan||{}))}</li></ul></div>`:''}
+      <form id="profilNamaForm" novalidate>
+        <label for="namaUsul">Nama baru</label>
+        <input id="namaUsul" name="nama" type="text" value="${esc(u.nama||'')}" required>
+        <div class="form-actions" style="margin-top:12px"><button class="btn" type="submit" id="kirimUsulNama">Kirim Usulan Nama</button></div>
+      </form>
+    </div>`;
   }
 
   // Salin judul kolom ke setiap <td> sebagai data-label. Dipakai CSS mobile
@@ -435,6 +653,7 @@
     tableObserver.observe(app,{childList:true,subtree:true});
   }
   async function render(){
+    bindTooltips();
     const app=$('#app');
     await refreshLogo();
     if(!(await ensureAuth())){ app.innerHTML=loginView(); $('#loginForm').onsubmit=onLogin; return; }
@@ -447,6 +666,7 @@
       else if(state.view==='pengumuman') html=await pengumumanView();
       else if(state.view==='pesan') html=await pesanView();
       else if(state.view==='notifikasi') html=await notifikasiView();
+      else if(state.view==='profil') html=await profilView();
       else html=await moduleView(state.view);
     }catch(e){ html=`<div class="card error">${esc(e.message||e)}</div>`; }
     app.innerHTML=layout(html); bindNav(); bindActions(); bindJamPickers(); watchTables();
@@ -613,7 +833,40 @@
     return out;
   }
 
+  async function tugasTeknisiAdminView(){
+    const teknisi=(state.cache.users||[]).filter(u=>u.role==='teknisi' && u.aktif!==false)
+      .sort((a,b)=>String(a.nama||a.email||'').localeCompare(String(b.nama||b.email||''),'id'));
+    let html='<div class="card"><h2 style="margin:0 0 6px">Tugas Saya</h2><p class="muted" style="margin:0">Tampilan admin: daftar teknisi aktif beserta tugas masing-masing, baik sebagai teknisi utama maupun pendamping.</p></div>';
+    if(!teknisi.length) return html+'<div class="card"><div class="muted">Belum ada teknisi aktif. Tambahkan akun teknisi lewat menu <b>Akun</b>.</div></div>';
+    const defs=[['layanan_gangguan','Layanan Gangguan'],['pemasangan','Pemasangan'],['perbaikan','Perbaikan']];
+    const semua=[];
+    for(const [col,label] of defs){
+      try{
+        const r=await pb.collection(col).getList(1,500,{filter:'diarsipkan = false',sort:'-diubah_pada',expand:'pelanggan,ditugaskan_ke,teknisi,teknisi_pendamping'});
+        r.items.forEach(it=>semua.push(Object.assign({},it,{__col:col,__label:label})));
+      }catch(e){ html+=`<div class="card error">Gagal memuat ${esc(label)}: ${esc(e.message||e)}</div>`; }
+    }
+    const infoOf=(it)=>it.keluhan||it.tindakan||it.keterangan||'-';
+    teknisi.forEach(t=>{
+      const daftar=semua.filter(it=>{
+        const utama=it.__col==='perbaikan'?it.teknisi:it.ditugaskan_ke;
+        return String(utama||'')===String(t.id) || String(it.teknisi_pendamping||'')===String(t.id);
+      });
+      html+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h3 style="margin:0 0 4px">${esc(t.nama||t.email||t.id)}</h3><div class="muted" style="font-size:.84rem">${esc(t.email||'-')}${t.telepon?' · '+esc(t.telepon):''}</div></div><span class="badge">${daftar.length} tugas</span></div>`;
+      if(!daftar.length) html+='<div class="muted" style="margin-top:10px">Tidak ada tugas aktif.</div>';
+      else html+=`<div class="table-wrap" style="margin-top:10px"><table><tr><th>Modul</th><th>Pelanggan</th><th>Status</th><th>Peran</th><th>Info</th><th></th></tr>${daftar.map(it=>{
+        const pelanggan=expandName(it,'pelanggan')||nameOf(state.cache.pelanggan,it.pelanggan,it.pelanggan||'-');
+        const utama=it.__col==='perbaikan'?it.teknisi:it.ditugaskan_ke;
+        const peran=String(utama||'')===String(t.id)?'Utama':'Pendamping';
+        return `<tr><td>${esc(it.__label)}</td><td>${esc(pelanggan||'-')}</td><td>${esc(it.status||'-')}</td><td><span class="badge ${peran==='Utama'?'ok':''}">${peran}</span></td><td>${esc(String(infoOf(it)).slice(0,60))}</td><td><button class="btn" data-open="${it.__col}:${it.id}">Buka</button></td></tr>`;
+      }).join('')}</table></div>`;
+      html+='</div>';
+    });
+    return html;
+  }
+
   async function tugasSayaView(){
+    if(isAdmin()) return tugasTeknisiAdminView();
     const uid=me().id; let html='<div class="card"><h2>Tugas Saya</h2></div>';
     for(const [col,label,field] of [['layanan_gangguan','Layanan Gangguan','ditugaskan_ke'],['pemasangan','Pemasangan','ditugaskan_ke'],['perbaikan','Perbaikan','teknisi']]){
       try{
@@ -754,28 +1007,56 @@
     const v = Object.prototype.hasOwnProperty.call(rec,'nilai') ? rec.nilai : undefined;
     return (v===null||v===undefined||v==='') ? def : v;
   }
-  // Pemilih jam bergulir ala alarm HP: jam 00-23 dan menit 00-59, tanpa AM/PM.
-  // Nilai tersimpan di input hidden dengan format HH:MM.
+  // Jam bisa diketik manual (HH:MM). Tombol panah bawah membuka roda jam/menit
+  // ala alarm HP; hasil guliran ditulis kembali ke input yang sama.
   function jamPicker(id, name, current){
-    const bag = String(current||'12:00').split(':');
-    const jam = /^\d{2}$/.test(bag[0]||'') ? bag[0] : '12';
-    const menit = /^\d{2}$/.test(bag[1]||'') ? bag[1] : '00';
+    const nilai = String(current||'12:00');
+    const bag = /^(\d{2}):(\d{2})$/.exec(nilai);
+    const jam = bag && Number(bag[1])<=23 ? bag[1] : '12';
+    const menit = bag && Number(bag[2])<=59 ? bag[2] : '00';
     const angka = (n)=>Array.from({length:n},(_,i)=>String(i).padStart(2,'0'));
     const kolom = (part, nilai)=>`<div class="jam-wheel" data-part="${part}" tabindex="0" role="listbox" aria-label="${part==='jam'?'Jam':'Menit'}"><div class="jam-wheel-inner">${angka(part==='jam'?24:60).map(v=>`<button type="button" class="jam-wheel-item ${v===nilai?'active':''}" data-value="${v}" role="option" aria-selected="${v===nilai}">${v}</button>`).join('')}</div></div>`;
-    return `<div class="jam-picker" data-jam-picker="${esc(id)}"><input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(jam+':'+menit)}">${kolom('jam',jam)}<span class="jam-picker-sep">:</span>${kolom('menit',menit)}</div>`;
+    return `<div class="jam-picker" data-jam-picker="${esc(id)}">
+      <div class="jam-picker-field">
+        <input id="${esc(id)}" name="${esc(name)}" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="HH:MM" pattern="\\d{2}:\\d{2}" value="${esc(nilai)}">
+        <button type="button" class="jam-toggle" data-tip="Jam tetap bisa diketik manual dengan format HH:MM. Klik tombol ini untuk membuka roda jam (00–23) dan menit (00–59), tanpa AM/PM." aria-expanded="false" aria-label="Buka pemilih jam ${esc(name)}"><span aria-hidden="true">▾</span></button>
+      </div>
+      <div class="jam-popover" hidden>${kolom('jam',jam)}<span class="jam-picker-sep">:</span>${kolom('menit',menit)}</div>
+    </div>`;
   }
   function bindJamPickers(){
+    const parseJam = (v)=>{
+      const m = /^(\d{2}):(\d{2})$/.exec(String(v||'').trim());
+      if(!m || Number(m[1])>23 || Number(m[2])>59) return null;
+      return [m[1],m[2]];
+    };
+    const tutup = (w)=>{
+      const pop = w.querySelector('.jam-popover');
+      const tog = w.querySelector('.jam-toggle');
+      if(pop) pop.hidden = true;
+      if(tog) tog.setAttribute('aria-expanded','false');
+    };
+    if(!window.__jamPickerGlobalBound){
+      window.__jamPickerGlobalBound = true;
+      document.addEventListener('click',(ev)=>{
+        $$('[data-jam-picker]').forEach(w=>{ if(!w.contains(ev.target)) tutup(w); });
+      });
+      document.addEventListener('keydown',(ev)=>{
+        if(ev.key==='Escape') $$('[data-jam-picker]').forEach(tutup);
+      });
+    }
     $$('[data-jam-picker]').forEach(wrapper=>{
       if(wrapper.dataset.bound==='1') return;
       wrapper.dataset.bound='1';
-      const input = wrapper.querySelector('input[type="hidden"]');
+      const input = wrapper.querySelector('.jam-picker-field input');
+      const toggle = wrapper.querySelector('.jam-toggle');
+      const popover = wrapper.querySelector('.jam-popover');
       const wheels = Array.from(wrapper.querySelectorAll('.jam-wheel'));
-      if(!input || wheels.length!==2) return;
+      if(!input || !toggle || !popover || wheels.length!==2) return;
       const ITEM = 36;
       const items = (w)=>Array.from(w.querySelectorAll('.jam-wheel-item'));
       const geserKe = (w, nilai)=>{
-        const daftar = items(w);
-        const idx = daftar.findIndex(el=>el.dataset.value===nilai);
+        const idx = items(w).findIndex(el=>el.dataset.value===nilai);
         if(idx>=0) w.scrollTop = idx*ITEM;
       };
       const baca = ()=>{
@@ -783,32 +1064,131 @@
         const m = wheels[1].querySelector('.jam-wheel-item.active');
         input.value = `${(j&&j.dataset.value)||'12'}:${(m&&m.dataset.value)||'00'}`;
       };
-      const nilaiAwal = String(input.value||'12:00').split(':');
+      const pasangDariInput = ()=>{
+        const v = parseJam(input.value);
+        if(!v) return;
+        wheels.forEach((w,i)=>{
+          items(w).forEach(el=>{
+            const aktif = el.dataset.value===v[i];
+            el.classList.toggle('active',aktif);
+            el.setAttribute('aria-selected',String(aktif));
+          });
+          geserKe(w,v[i]);
+        });
+      };
+      toggle.onclick = (ev)=>{
+        ev.preventDefault();
+        const buka = popover.hidden;
+        popover.hidden = !buka;
+        toggle.setAttribute('aria-expanded',String(buka));
+        if(buka) requestAnimationFrame(pasangDariInput);
+      };
       wheels.forEach(w=>{
-        const nilai = w.dataset.part==='jam' ? nilaiAwal[0] : nilaiAwal[1];
-        geserKe(w, nilai);
+        const daftar = items(w);
         const sinkron = ()=>{
-          const idx = Math.max(0, Math.round(w.scrollTop/ITEM));
-          items(w).forEach((el,i)=>el.classList.toggle('active', i===idx));
+          const idx = Math.max(0, Math.min(daftar.length-1, Math.round(w.scrollTop/ITEM)));
+          daftar.forEach((el,i)=>{
+            const aktif = i===idx;
+            el.classList.toggle('active',aktif);
+            el.setAttribute('aria-selected',String(aktif));
+          });
           baca();
         };
-        let timer=null;
-        w.addEventListener('scroll',()=>{ clearTimeout(timer); timer=setTimeout(sinkron,50); },{passive:true});
+        w.addEventListener('scroll',sinkron,{passive:true});
         w.addEventListener('click',(ev)=>{
           const item = ev.target.closest('.jam-wheel-item');
           if(!item) return;
-          const idx = items(w).indexOf(item);
+          const idx = daftar.indexOf(item);
           if(idx<0) return;
-          items(w).forEach((el,i)=>el.classList.toggle('active',i===idx));
+          daftar.forEach((el,i)=>{
+            const aktif = i===idx;
+            el.classList.toggle('active',aktif);
+            el.setAttribute('aria-selected',String(aktif));
+          });
           baca();
           w.scrollTo({top:idx*ITEM, behavior:'smooth'});
         });
         w.addEventListener('keydown',(ev)=>{
-          if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ ev.preventDefault(); w.scrollTop += ev.key==='ArrowDown'?ITEM:-ITEM; }
+          if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+            ev.preventDefault();
+            const idx = Math.max(0, daftar.findIndex(el=>el.classList.contains('active')));
+            const next = Math.max(0, Math.min(daftar.length-1, idx+(ev.key==='ArrowDown'?1:-1)));
+            w.scrollTo({top:next*ITEM, behavior:'smooth'});
+          }
         });
-        requestAnimationFrame(()=>{ geserKe(w,nilai); sinkron(); });
       });
     });
+  }
+  function installGuideHtml(){
+    const kode=(s)=>`<pre class="install-code"><code>${esc(s)}</code></pre>`;
+    return `<div class="card" id="panduanInstalasi">
+      <details id="installGuide">
+        <summary data-tip="Panduan lengkap memasang Malahotspot dengan Docker, mengisi .env, memindahkan data, masuk dashboard, menghubungkan Google Sheets, backup, dan update.">Petunjuk Instalasi Lengkap <span class="muted" style="font-weight:400">— klik untuk membuka</span></summary>
+        <div class="install-guide">
+          <p class="muted">Ikuti urutan ini saat memasang di komputer baru atau memindahkan aplikasi. Data tetap berada di folder <code>pb_data</code>, bukan di dalam image Docker.</p>
+
+          <h4>1. Prasyarat</h4>
+          <ol>
+            <li>Windows: pasang <b>Docker Desktop</b>, lalu aktifkan <i>Start Docker Desktop when you sign in</i>. Linux: pasang Docker Engine dan plugin Compose.</li>
+            <li>Siapkan folder project lengkap (berisi <code>Dockerfile</code>, <code>docker-compose.yml</code>, <code>pb_public</code>, <code>pb_hooks</code>, <code>pb_migrations</code>, dan <code>.env.example</code>).</li>
+            <li>Pastikan port <b>8090</b> belum dipakai server lain. Matikan server lama yang berjalan langsung di host sebelum menjalankan Docker.</li>
+          </ol>
+
+          <h4>2. Buat file .env</h4>
+          <p>Salin contoh lalu isi minimal <code>QR_SECRET</code> dengan string acak:</p>
+          ${kode('Windows: copy .env.example .env\nLinux/Mac: cp .env.example .env')}
+          ${kode('QR_SECRET=ganti-dengan-string-acak-panjang\n# Opsional, bisa diisi nanti dari menu Pengaturan:\nSHEETS_WEBHOOK_URL=\nSHEETS_WEBHOOK_TOKEN=')}
+          <p class="muted">Jangan-commit <code>.env</code>, <code>pb_data</code>, atau binary <code>cloudflared</code>. Nilai Sheets yang diisi lewat menu Pengaturan mengalahkan <code>.env</code> dan langsung dipakai tanpa restart.</p>
+
+          <h4>3. Pindahkan data (jika ada)</h4>
+          <p>Salin folder <code>pb_data</code> dari instalasi lama ke folder project. Lakukan <b>saat server lama dimatikan</b> agar database konsisten. Jika belum ada data, biarkan folder kosong; migrasi akan membuat struktur otomatis.</p>
+          ${kode('Linux: sudo chown -R 1000:1000 pb_data')}
+
+          <h4>4. Jalankan aplikasi</h4>
+          ${kode('docker compose up -d --build')}
+          <p>Buka <code>http://localhost:8090</code>. Untuk akses dari komputer lain dalam jaringan, gunakan IP komputer dan izinkan port 8090 di firewall. Container otomatis hidup lagi setelah komputer restart karena <code>restart: unless-stopped</code>.</p>
+          <p class="muted">Migrasi dijalankan otomatis saat start. Untuk HTTPS/akses dari luar, pasang <code>cloudflared</code> tunnel terpisah; jangan menyimpan binary-nya di repository.</p>
+
+          <h4>5. Buat superuser dashboard PocketBase</h4>
+          <p>Superuser hanya dipakai untuk membuka dashboard admin di <code>/_/</code> dan mengelola koleksi tingkat rendah:</p>
+          ${kode("docker compose exec pocketbase pocketbase superuser upsert admin@example.com 'password-kuat' --dir=/pb/pb_data")}
+          <p class="muted">Login halaman aplikasi memakai <b>akun aplikasi</b> (menu Akun), bukan superuser. Ganti/nonaktifkan akun pengembangan <code>admin@local.test / admin123</code> sebelum dipakai produksi.</p>
+
+          <h4>6. Siapkan logo, jam, dan absen</h4>
+          <ol>
+            <li>Buka <b>Pengaturan → Logo Aplikasi</b>, unggah JPG/PNG/WebP. Gambar dikompres di browser dan tampil di sidebar, halaman masuk, serta nota cetak.</li>
+            <li>Atur <b>Batas akhir absen</b>, <b>Batas Pagi/Siang</b>, dan <b>Jam mulai lembur</b>. Jam bisa diketik <code>HH:MM</code> atau dipilih lewat panah ▾ (roda jam 00–23 dan menit 00–59, tanpa AM/PM).</li>
+            <li>Atur <b>interval QR</b>, <b>interval sinkron Sheets</b>, dan <b>retensi riwayat</b>. Isi retensi <b>0</b> untuk menonaktifkan penghapusan otomatis.</li>
+          </ol>
+
+          <h4>7. Hubungkan Google Sheets</h4>
+          <ol>
+            <li>Di spreadsheet tujuan, buka <b>Ekstensi → Apps Script</b>, salin isi <code>docs/apps-script-sheets.gs</code> ke <code>Code.gs</code>.</li>
+            <li>Di <b>Project Settings → Script Properties</b>, tambahkan <code>TOKEN</code> dan <code>SPREADSHEET_ID</code> (ID di antara <code>/d/</code> dan <code>/edit</code> pada URL spreadsheet).</li>
+            <li>Pilih <b>Deploy → Manage deployments → Edit → Version: New version → Deploy</b>. Pakai <i>Execute as: Me</i> dan <i>Who has access: Anyone</i>. Jangan membuat deployment baru bila URL <code>/exec</code> sudah dipakai.</li>
+            <li>Di menu <b>Pengaturan → Sinkron Google Sheets</b>, tempel URL deployment dan token yang sama dengan <code>TOKEN</code>, lalu klik <b>Simpan Pengaturan</b>.</li>
+            <li>Klik <b>Uji koneksi / Sinkronkan Sekarang</b>. Aplikasi menambahkan sheet <code>Rekap Absen</code> dengan kolom <code>Tgl 01</code>–<code>Tgl 31</code> dan sel berisi <code>Pagi 08:12 | Siang 13:05</code>.</li>
+          </ol>
+
+          <h4>8. Backup dan pemulihan</h4>
+          <p>Jalankan backup dengan server dalam keadaan berhenti agar file database konsisten:</p>
+          ${kode('docker compose stop pocketbase\ndocker compose run --rm backup\ndocker compose start pocketbase')}
+          <p class="muted">Arsip masuk ke <code>backups/pb_data-&lt;waktu&gt;.tar.gz</code>. Tujuh arsip terakhir disimpan, sisanya dihapus otomatis. Untuk memulihkan, matikan server, ekstrak arsip ke <code>pb_data</code>, lalu nyalakan lagi.</p>
+
+          <h4>9. Update aplikasi</h4>
+          ${kode('git pull\ndocker compose up -d --build')}
+          <p class="muted"><code>pb_data</code> dan <code>backups</code> adalah volume terpisah, jadi aman saat image di-build ulang. Setiap perubahan Apps Script juga wajib di-deploy ulang sebagai <b>New version</b>.</p>
+
+          <h4>10. Masalah umum</h4>
+          <ul>
+            <li><b>Halaman kosong/theme lama:</b> hard refresh browser (Ctrl+F5). Versi aset dinaikkan tiap rilis.</li>
+            <li><b>Port 8090 bentrok:</b> matikan server host atau ubah port di <code>docker-compose.yml</code>.</li>
+            <li><b>Sheets gagal:</b> periksa URL <code>/exec</code>, token, <code>SPREADSHEET_ID</code>, serta status sinkron di halaman Pengaturan.</li>
+            <li><b>Login superuser gagal:</b> pastikan perintah <code>superuser upsert</code> dijalankan dengan <code>--dir=/pb/pb_data</code> di dalam container.</li>
+          </ul>
+        </div>
+      </details>
+    </div>`;
   }
   async function pengaturanView(){
     if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
@@ -857,7 +1237,7 @@
     const syncStatusHtml = errMsg
       ? `<div class="card sync-status failed"><div class="row" style="gap:8px"><span class="badge low">Gagal</span><b>Sinkron terakhir bermasalah</b></div><div class="error sync-detail">${esc(errMsg)}</div><div class="muted sync-detail">${errAt?`Tercatat ${esc(errAt)} WITA · `:''}Perbaiki lalu klik <b>Sinkronkan Sekarang</b>.</div></div>`
       : `<div class="card sync-status"><div class="row" style="gap:8px"><span class="badge ok">Normal</span><b>Tidak ada masalah sinkron</b></div><div class="muted sync-detail">Sinkron otomatis berjalan sesuai interval.</div></div>`;
-    return `<div class="card"><h2 style="margin:0 0 6px">Pengaturan Sistem</h2><p class="muted" style="margin:0">Atur pengaturan aplikasi dengan mudah. Ubah nilai yang diinginkan lalu klik <b>Simpan Pengaturan</b>.</p></div>
+    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0 0 6px">Pengaturan Sistem</h2><p class="muted" style="margin:0">Atur pengaturan aplikasi dengan mudah. Ubah nilai yang diinginkan lalu klik <b>Simpan Pengaturan</b>.</p></div><button class="btn" type="button" id="bukaPanduanInstalasi" data-tip="Buka panduan instalasi lengkap di bawah halaman ini.">Petunjuk Instalasi</button></div></div>
     <div class="card">
       <h3 style="margin-top:0">Logo Aplikasi</h3>
       <p class="muted" style="margin-top:-2px">Logo tampil di sidebar, halaman masuk, dan nota cetak. Gambar otomatis dikompres di browser sebelum diunggah (JPG/PNG/WebP, maksimal 2MB setelah kompresi).</p>
@@ -881,12 +1261,12 @@
         <label for="set_interval_qr">Masa berlaku kode QR (detik)</label>
         <input id="set_interval_qr" name="interval_qr" type="number" min="5" step="1" value="${esc(String(intervalQr))}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Kode QR akan diperbarui otomatis setiap beberapa detik. Contoh umum: <b>30</b> detik.</div>
-        <label for="set_jam_tutup">Batas akhir absen (WITA, gulir jam)</label>
+        <label for="set_jam_tutup">Batas akhir absen (WITA, jam 24 jam)</label>
         ${jamPicker('set_jam_tutup','jam_tutup_absen',jamTutup)}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP (tanpa AM/PM). Nilai tersimpan <code>HH:MM</code>, misalnya <b>${esc(contohJam)}</b> atau <b>23:59</b>. Setelah jam ini, absen lewat QR tidak diterima.</div>
-        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (WITA, gulir jam)</label>
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Ketik manual <code>HH:MM</code> (tanpa AM/PM), atau klik panah ▾ di samping untuk menggulir jam/menit seperti alarm HP. Misalnya <b>${esc(contohJam)}</b> atau <b>23:59</b>. Setelah jam ini, absen lewat QR tidak diterima.</div>
+        <label for="set_batas_siang">Batas absen Pagi / mulai Siang (WITA, jam 24 jam)</label>
         ${jamPicker('set_batas_siang','jam_batas_siang',jamBatasSiang)}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP, misalnya <b>${esc(contohJam)}</b>. Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>; teknisi bisa absen dua kali sehari.</div>
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Ketik manual <code>HH:MM</code>, atau klik panah ▾ untuk menggulir jam/menit. Misalnya <b>${esc(contohJam)}</b>. Sebelum jam ini tercatat <b>Pagi</b>, setelahnya <b>Siang</b>; teknisi bisa absen dua kali sehari.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
@@ -909,9 +1289,9 @@
       <div class="card">
         <h3 style="margin-top:0">Lembur</h3>
         <p class="muted" style="margin-top:-2px">Tentukan batas mulai jam lembur (WITA). Tugas yang <b>selesai</b> pada atau setelah jam ini akan masuk ke daftar <b>Tugas Lembur</b>.</p>
-        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, gulir jam)</label>
+        <label for="set_jam_mulai_lembur">Jam mulai lembur (WITA, jam 24 jam)</label>
         ${jamPicker('set_jam_mulai_lembur','jam_mulai_lembur',jamMulaiLembur)}
-        <div class="muted" style="font-size:.82rem;margin-top:4px">Gulir jam dan menit seperti atur alarm di HP, misalnya <b>${esc(contohJam)}</b>. Tugas yang selesai pada atau setelah jam itu dihitung lembur.</div>
+        <div class="muted" style="font-size:.82rem;margin-top:4px">Ketik manual <code>HH:MM</code>, atau klik panah ▾ untuk menggulir jam/menit. Misalnya <b>${esc(contohJam)}</b>. Tugas yang selesai pada atau setelah jam itu dihitung lembur.</div>
       </div>
       <div class="card">
         <h3 style="margin-top:0">Riwayat Aktivitas</h3>
@@ -926,7 +1306,8 @@
           <button class="btn btn-primary" type="submit">Simpan Pengaturan</button>
         </div>
       </div>
-    </form>`;
+    </form>
+    ${installGuideHtml()}`;
   }
 
   function getMod(k){ return MODULES.find(m=>m.key===k); }
@@ -1786,6 +2167,45 @@
     const doSearch=()=>{ if(!$('#searchBox')) return; state.search=$('#searchBox').value.trim();state.page=1;render(); };
     $('#btnSearch')&&($('#btnSearch').onclick=doSearch);
     $('#searchBox')&&($('#searchBox').onkeydown=(e)=>{ if(e.key==='Enter'){ e.preventDefault(); doSearch(); } });
+    const pwForm=$('#profilPasswordForm');
+    if(pwForm) attachValidation(pwForm,'users',false);
+    pwForm&&(pwForm.onsubmit=async(ev)=>{
+      ev.preventDefault();
+      if(!validateAndShow(pwForm,'users',false)) return;
+      const fd=new FormData(pwForm);
+      await withSubmitState(pwForm,pwForm.querySelector('button[type="submit"]'),async()=>{
+        try{
+          await pb.collection('users').update(me().id,{oldPassword:fd.get('oldPassword'), password:fd.get('password'), passwordConfirm:fd.get('passwordConfirm')});
+          pwForm.reset(); clearFormErrors(pwForm);
+          toast('Kata sandi berhasil diubah');
+          setTimeout(()=>{ try{ render(); }catch(e){} },300);
+        }catch(e){ handleSubmitError(e,pwForm); }
+      });
+    });
+    const nmForm=$('#profilNamaForm');
+    nmForm&&(nmForm.onsubmit=async(ev)=>{
+      ev.preventDefault();
+      const el=fieldEl(nmForm,'nama'); const val=el?String(el.value||'').trim():'';
+      clearFormErrors(nmForm);
+      let pesan='';
+      if(!val) pesan='Nama belum diisi.';
+      else if(val.length<3) pesan='Nama minimal 3 karakter.';
+      else if(val===String(me().nama||'')) pesan='Nama tidak berubah.';
+      if(pesan){
+        if(el) showFieldError(el,pesan);
+        showFormAlert(nmForm,[pesan]);
+        if(el) focusField(el);
+        toast(pesan,{type:'error'});
+        return;
+      }
+      await withSubmitState(nmForm,nmForm.querySelector('button[type="submit"]'),async()=>{
+        try{
+          await pb.collection('usulan_perubahan').create({modul:'users',record_id:me().id,nilai_usulan:{nama:val,username:val},status:'Menunggu',pemohon:me().id});
+          toast('Usulan nama dikirim. Menunggu persetujuan admin.');
+          render();
+        }catch(e){ handleSubmitError(e,nmForm); }
+      });
+    });
     $('#prevPage')&&($('#prevPage').onclick=()=>{state.page=Math.max(1,(state.page||1)-1);render();});
     $('#nextPage')&&($('#nextPage').onclick=()=>{state.page=(state.page||1)+1;render();});
     $('#aktifOnly')&&($('#aktifOnly').onchange=(e)=>{state.filterAktif=e.target.checked;state.page=1;render();});
@@ -1915,6 +2335,11 @@
         toast(`Riwayat dibersihkan (${(r&&r.deleted)||0} data dihapus, ${label})`);
         render();
       }catch(e){ toast(errorText(e)||'Gagal menghapus riwayat',{type:'error'}); }
+    });
+    $('#bukaPanduanInstalasi')&&($('#bukaPanduanInstalasi').onclick=()=>{
+      const guide=$('#installGuide'); if(!guide) return;
+      guide.open=true;
+      try{ guide.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
     });
     const pengaturanForm=$('#pengaturanForm');
     if(pengaturanForm){
