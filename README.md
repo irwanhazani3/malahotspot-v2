@@ -76,8 +76,11 @@ Sudah berjalan dan diuji:
 - `pb_hooks/` — aturan bisnis, riwayat, mutasi stok, QR, komunikasi, sinkron
   Sheets.
   - `pb_hooks/lib/` — helper yang di-`require` di dalam callback hook.
-- `pb_public/` — frontend web (`index.html`, `css/app.css`, `js/app.js`).
-- `docs/apps-script-sheets.gs` — kode Google Apps Script penerima webhook.
+- `pb_public/` — frontend web (`index.html`, `css/app.css`, `js/app.js`, dan
+  `js/apps-script-sheets.js` yang berisi salinan kode Apps Script untuk panduan).
+- `docs/apps-script-sheets.gs` — sumber kode Google Apps Script penerima webhook.
+  Kode lengkapnya juga tampil di **Pengaturan → Petunjuk Instalasi Lengkap**
+  dengan tombol **Salin kode**.
 - `pb_tests/` — test logika yang dijalankan dengan Node.js.
 - `spec.md` — spesifikasi aplikasi.
 - `.env.example` — contoh variabel rahasia (jangan commit `.env`).
@@ -177,7 +180,9 @@ diperbarui, data baru ditambahkan, dan data lama tetap disimpan.
 ### 1. Siapkan Apps Script
 
 1. Buka spreadsheet tujuan, lalu **Ekstensi → Apps Script**.
-2. Salin seluruh isi `docs/apps-script-sheets.gs` ke `Code.gs`.
+2. Salin kode lengkap dari **Pengaturan → Petunjuk Instalasi Lengkap →
+   Hubungkan Google Sheets** (tombol **Salin kode**) ke `Code.gs`. Sumber
+   kodenya tetap tersimpan di `docs/apps-script-sheets.gs`.
 3. Buka **Project Settings → Script Properties**, tambahkan:
 
    | Property | Nilai |

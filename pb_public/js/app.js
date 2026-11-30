@@ -22,6 +22,23 @@
       }
     }catch(e){}
   }
+  async function salinTeks(teks){
+    try{
+      if(navigator.clipboard && window.isSecureContext){
+        await navigator.clipboard.writeText(teks);
+        return true;
+      }
+    }catch(e){}
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=teks; ta.setAttribute('readonly','');
+      ta.style.position='fixed'; ta.style.top='-1000px'; ta.style.opacity='0';
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, ta.value.length);
+      const ok=document.execCommand('copy'); ta.remove();
+      return ok;
+    }catch(e){ return false; }
+  }
   async function ensureNotifyPermission(){
     try{ if(!('Notification' in window)) return false; if(Notification.permission==='granted') return true; if(Notification.permission==='denied') return false; const p = await Notification.requestPermission(); return p==='granted'; }catch(e){ return false; }
   }
@@ -1120,7 +1137,8 @@
     });
   }
   function installGuideHtml(){
-    const kode=(s)=>`<pre class="install-code"><code>${esc(s)}</code></pre>`;
+    const kode=(s,id='')=>`<pre class="install-code"${id?` id="${esc(id)}"`:''}><code>${esc(s)}</code></pre>`;
+    const appsScript = String(window.MALAHOTSPOT_APPS_SCRIPT || '').replace(/\r\n/g,'\n').trim();
     return `<div class="card" id="panduanInstalasi">
       <details id="installGuide">
         <summary data-tip="Panduan lengkap memasang Malahotspot dengan Docker, mengisi .env, memindahkan data, masuk dashboard, menghubungkan Google Sheets, backup, dan update.">Petunjuk Instalasi Lengkap <span class="muted" style="font-weight:400">— klik untuk membuka</span></summary>
@@ -1162,9 +1180,17 @@
           </ol>
 
           <h4>7. Hubungkan Google Sheets</h4>
+          <p>Kode lengkap yang ditempel ke Google Sheets sudah ada di bawah ini (Apps Script <b>versi 2</b>). Tidak perlu membuka file lain dari repository.</p>
+          <div class="install-code-wrap">
+            <div class="install-code-head">
+              <span><b>Code.gs</b> <span class="muted">— Apps Script v2, salin seluruh isinya</span></span>
+              <button type="button" class="btn btn-ghost" id="salinAppsScript" data-tip="Salin seluruh kode Apps Script v2 ke clipboard, lalu tempel ke Code.gs di Ekstensi → Apps Script. Di HP, tahan lama hanya menampilkan petunjuk dan tidak menyalin.">Salin kode</button>
+            </div>
+            ${kode(appsScript || 'Kode Apps Script belum tersedia. Muat ulang halaman (Ctrl+F5).', 'kodeAppsScript')}
+          </div>
           <ol>
-            <li>Di spreadsheet tujuan, buka <b>Ekstensi → Apps Script</b>, salin isi <code>docs/apps-script-sheets.gs</code> ke <code>Code.gs</code>.</li>
-            <li>Di <b>Project Settings → Script Properties</b>, tambahkan <code>TOKEN</code> dan <code>SPREADSHEET_ID</code> (ID di antara <code>/d/</code> dan <code>/edit</code> pada URL spreadsheet).</li>
+            <li>Di spreadsheet tujuan, buka <b>Ekstensi → Apps Script</b>, hapus isi <code>Code.gs</code>, lalu tempel kode dari kotak <b>Code.gs</b> di atas.</li>
+            <li>Di <b>Project Settings → Script Properties</b>, tambahkan <code>TOKEN</code> dan <code>SPREADSHEET_ID</code> (ID di antara <code>/d/</code> dan <code>/edit</code> pada URL spreadsheet). Kedua nilai ini <b>tidak</b> ditulis di dalam kode.</li>
             <li>Pilih <b>Deploy → Manage deployments → Edit → Version: New version → Deploy</b>. Pakai <i>Execute as: Me</i> dan <i>Who has access: Anyone</i>. Jangan membuat deployment baru bila URL <code>/exec</code> sudah dipakai.</li>
             <li>Di menu <b>Pengaturan → Sinkron Google Sheets</b>, tempel URL deployment dan token yang sama dengan <code>TOKEN</code>, lalu klik <b>Simpan Pengaturan</b>.</li>
             <li>Klik <b>Uji koneksi / Sinkronkan Sekarang</b>. Aplikasi menambahkan sheet <code>Rekap Absen</code> dengan kolom <code>Tgl 01</code>–<code>Tgl 31</code> dan sel berisi <code>Pagi 08:12 | Siang 13:05</code>.</li>
@@ -2341,6 +2367,13 @@
       guide.open=true;
       try{ guide.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
     });
+    const salinApps=$('#salinAppsScript');
+    if(salinApps) salinApps.onclick=async()=>{
+      const teks=String(window.MALAHOTSPOT_APPS_SCRIPT||'').replace(/\r\n/g,'\n').trim();
+      if(!teks){ toast('Kode Apps Script belum tersedia. Muat ulang halaman (Ctrl+F5).',{type:'error'}); return; }
+      const ok=await salinTeks(teks);
+      toast(ok?'Kode Apps Script disalin. Tempel ke Code.gs.':'Gagal menyalin. Pilih teks di kotak kode lalu salin manual.',{type:ok?'info':'error'});
+    };
     const pengaturanForm=$('#pengaturanForm');
     if(pengaturanForm){
       pengaturanForm.onsubmit=async(ev)=>{
