@@ -321,6 +321,22 @@ Aturan relasi saat nonaktif:
   ditolak; admin tetap dapat mencatat atau mengoreksi.
 - Semua tanggal dan jam absen memakai Waktu Indonesia Tengah (WITA).
 
+## Aturan rekap bulanan
+- Menu **Rekap Bulanan** khusus admin dan bisa dibuka untuk bulan berjalan
+  maupun bulan historis.
+- Satu halaman memuat: absensi per teknisi (Pagi/Siang/Izin/Sakit) beserta
+  rinciannya, tugas Gangguan/Pemasangan/Perbaikan, tugas selesai, lembur,
+  pelanggan baru, mutasi stok, perangkat baru dan kondisi perangkat, serta stok
+  kritis.
+- Gangguan dihitung dari tanggal dibuat; Pemasangan, Perbaikan, Mutasi, dan
+  Absen dihitung dari field `tanggal`. Tugas selesai dihitung dari
+  `selesai_pada`, termasuk tugas yang dibuat pada bulan sebelumnya.
+- Batas bulan, sesi Pagi/Siang, dan jam lembur mengikuti pengaturan WITA.
+- Data dihitung langsung dari PocketBase dengan paginasi penuh, bukan dari cache
+  atau batas 200 baris.
+- Tombol **Cetak / Simpan PDF** membuka dialog cetak browser dengan tata letak
+  laporan A4 landscape; data tidak dikirim ke layanan lain.
+
 ## Aturan mutasi inventaris
 - Berlaku untuk Inventaris Non Perangkat. Stok berubah hanya melalui Mutasi
   Inventaris; create/update data master yang mengubah stok ditolak.
@@ -423,6 +439,12 @@ Aturan relasi saat nonaktif:
   mutasi_inventaris. Koleksi internal (selain data yang relevan), foto, data
   nonaktif, serta data komunikasi (Komentar Tugas, Pesan Langsung, Pengumuman)
   tidak ikut disalin.
+- Rekap dipisah per bulan: `Rekap YYYY-MM` memuat ringkasan KPI, absensi, tugas
+  masuk/selesai, lembur, pelanggan baru, mutasi stok, perangkat baru, kondisi
+  perangkat, serta stok barang dengan status **Stok Kritis** / **Stok Aman**.
+  `Rekap Absen YYYY-MM` memuat matriks absen teknisi untuk bulan tersebut.
+  Data bulan lain tidak dicampur, dan tab bulan lama tidak ditimpa saat bulan
+  berganti.
 - Relasi dikirim sebagai nama yang ditampilkan, bukan id.
 - Payload webhook:
   `{"token":"...","retention":true,"modules":[{"koleksi","nama","headers","rows"}]}`.

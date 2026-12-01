@@ -1,6 +1,8 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 // Sinkron arsip DB → Google Sheets (upsert; baris lama tidak dihapus).
+// Selain tab arsip per koleksi, rekap operasional dikirim ke tab terpisah
+// per bulan: `Rekap YYYY-MM` dan `Rekap Absen YYYY-MM`.
 // Logika pengumpulan data dan pengiriman ada di lib/sheets.js dan
 // di-require DI DALAM callback (batasan PocketBase JSVM).
 // Koleksi `pengaturan` menyimpan:

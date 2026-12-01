@@ -254,6 +254,29 @@ button,[role="button"][tabindex],[data-tip]{-webkit-touch-callout:none}
 .install-code-wrap .install-code{margin:0;border:0;border-radius:0;background:transparent;max-height:360px;overflow:auto}
 .install-code-wrap .install-code code{white-space:pre}
 
+/* Rekap Bulanan */
+.rekap-toolbar{position:relative}
+.rekap-doc{display:flex;flex-direction:column;gap:15px}
+.rekap-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:4px 2px 14px;border-bottom:1px solid var(--border)}
+.rekap-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.rekap-logo{width:46px;height:46px;object-fit:contain;border-radius:11px;background:#fff;padding:2px;border:1px solid var(--border)}
+.rekap-title{font-size:1.35rem;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.rekap-sub{font-size:.95rem;color:var(--text2);font-weight:650;margin-top:2px}
+.rekap-meta{font-size:.82rem;color:var(--muted);text-align:right;line-height:1.5}
+.rekap-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.rekap-kpi{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.02),transparent 55%),var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:13px 15px;box-shadow:var(--shadow-card);overflow:hidden}
+.rekap-kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--grad-primary)}
+.rekap-kpi-label{font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.rekap-kpi-value{font-family:var(--font-mono);font-size:1.65rem;font-weight:800;letter-spacing:-.04em;line-height:1.15;margin-top:3px}
+.rekap-kpi-sub{font-size:.72rem;color:var(--muted);margin-top:2px;line-height:1.35}
+.rekap-section{box-shadow:var(--shadow-card)}
+.rekap-sec-title{margin:0 0 4px;font-size:1.02rem}
+.rekap-sec-sub{margin:0 0 10px;font-size:.82rem}
+.rekap-subjudul{margin:14px 0 7px;font-size:.86rem;color:var(--text2);font-weight:750}
+.rekap-two-col{display:grid;grid-template-columns:minmax(220px,.85fr) minmax(0,2fr);gap:16px;align-items:start}
+.rekap-table th,.rekap-table td{font-size:.8rem;padding:8px 9px}
+.rekap-foot{text-align:center;color:var(--muted);font-size:.76rem;padding:2px 0 8px}
+
 /* Responsive */
 @media(max-width:900px){
   .menu-toggle{display:inline-flex}
@@ -263,9 +286,15 @@ button,[role="button"][tabindex],[data-tip]{-webkit-touch-callout:none}
   .main-wrapper{margin-left:0!important}
   .topbar{padding:12px 16px}
   .container{padding:18px 16px 32px;gap:15px}
+  .rekap-two-col{grid-template-columns:1fr}
 }
 @media(max-width:600px){
   .card{padding:16px;border-radius:15px}
+  .rekap-head{flex-direction:column;gap:8px}
+  .rekap-meta{text-align:left}
+  .rekap-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .rekap-kpi{padding:11px 12px}
+  .rekap-kpi-value{font-size:1.4rem}
   .topbar-title{font-size:16px}
   .toolbar{flex-direction:column;align-items:stretch}
   .toolbar .row{justify-content:stretch}
@@ -293,4 +322,45 @@ button,[role="button"][tabindex],[data-tip]{-webkit-touch-callout:none}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* Cetak Rekap Bulanan: sembunyikan shell aplikasi, tampilkan tabel penuh. */
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff!important;color:#0f172a!important;font-size:10pt}
+  .sidebar,.topbar,.no-print,#toasts,#featureTip{display:none!important}
+  .app-shell{display:block!important;min-height:0!important}
+  .main-wrapper{margin-left:0!important;min-height:0!important}
+  .container{display:block!important;padding:0!important;gap:0!important;max-width:none!important}
+  .card{background:#fff!important;color:#0f172a!important;border:1px solid #cbd5e1!important;box-shadow:none!important;padding:10px 12px!important;border-radius:6px!important;animation:none!important}
+  .rekap-doc{gap:9px!important}
+  .rekap-head{border-bottom:2px solid #0e7490!important;padding-bottom:8px!important}
+  .rekap-title{font-size:15pt!important;color:#0f172a!important}
+  .rekap-sub{color:#334155!important}
+  .rekap-meta{color:#475569!important}
+  .rekap-kpis{grid-template-columns:repeat(4,1fr)!important;gap:7px!important}
+  .rekap-kpi{background:#f8fafc!important;border:1px solid #dbe3ee!important;padding:7px 9px!important;box-shadow:none!important}
+  .rekap-kpi::before{background:#0e7490!important}
+  .rekap-kpi-label,.rekap-kpi-sub,.muted,.rekap-sec-sub{color:#475569!important}
+  .rekap-kpi-value{color:#0f172a!important;font-size:14pt!important}
+  .rekap-two-col{grid-template-columns:1fr 1fr!important;gap:10px!important}
+  .rekap-section{break-inside:auto!important}
+  .rekap-sec-title,.rekap-subjudul{break-after:avoid;color:#0f172a!important}
+  .rekap-sec-title{font-size:11pt!important}
+  .rekap-subjudul{font-size:9pt!important;margin:8px 0 4px!important}
+  .rekap-foot{color:#64748b!important;font-size:8pt!important}
+  .table-wrap{overflow:visible!important;border:1px solid #dbe3ee!important;box-shadow:none!important;border-radius:4px!important}
+  table,table:has(td[data-label]){display:table!important;width:100%!important;min-width:0!important;border-collapse:collapse!important}
+  thead{display:table-header-group!important}
+  tbody{display:table-row-group!important}
+  tr{display:table-row!important;background:transparent!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important}
+  th,td{display:table-cell!important;width:auto!important;padding:4px 5px!important;border-bottom:1px solid #e2e8f0!important;font-size:8.5pt!important;line-height:1.3!important;text-align:left!important;color:#0f172a!important}
+  th{position:static!important;background:#eef3f9!important;color:#334155!important;font-size:7.5pt!important}
+  td::before{display:none!important;content:none!important}
+  tbody tr:nth-child(even){background:#f8fafc!important}
+  .badge{border:1px solid #cbd5e1!important;background:#f1f5f9!important;color:#334155!important;padding:1px 5px!important;font-size:7.5pt!important}
+  .badge.low{background:#fee2e2!important;color:#b91c1c!important}
+  .badge.ok{background:#dcfce7!important;color:#15803d!important}
+  .btn{display:none!important}
+  a{color:#0f172a!important;text-decoration:none!important}
 }

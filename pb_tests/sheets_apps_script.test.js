@@ -256,5 +256,29 @@ function post(modules) {
   assert.strictEqual(noHeader.getCell(3, 1), 'Ani');
   assert.strictEqual(noHeader.getCell(3, 4), 'r2');
 
+  // 8) Tab rekap dinamis per bulan: dua bulan berbeda tidak saling menimpa.
+  result = post([
+    { nama: 'Rekap 2026-11', headers: ['Kategori', 'Info', 'id'], rows: [['Tugas', 'November', 'tugas:g1']] },
+    { nama: 'Rekap 2026-12', headers: ['Kategori', 'Info', 'id'], rows: [['Absen Teknisi', 'Desember', 'absen:u1']] }
+  ]);
+  const nov = ss.getSheetByName('Rekap 2026-11');
+  const des = ss.getSheetByName('Rekap 2026-12');
+  assert(nov && des, 'dua tab bulan harus dibuat terpisah');
+  assert.strictEqual(result.appended, 2);
+  assert.strictEqual(nov.getCell(2, 2), 'November');
+  assert.strictEqual(des.getCell(2, 2), 'Desember');
+  assert.strictEqual(nov.getLastRow(), 2);
+  assert.strictEqual(des.getLastRow(), 2);
+
+  result = post([{
+    nama: 'Rekap 2026-11',
+    headers: ['Kategori', 'Info', 'id'],
+    rows: [['Tugas', 'November diperbarui', 'tugas:g1']]
+  }]);
+  assert.strictEqual(result.updated, 1);
+  assert.strictEqual(nov.getCell(2, 2), 'November diperbarui');
+  assert.strictEqual(des.getCell(2, 2), 'Desember', 'bulan lain tidak boleh berubah');
+  assert.strictEqual(nov.getLastRow(), 2, 'tidak membuat baris duplikat');
+
   console.log('sheets_apps_script.test.js OK');
 })();

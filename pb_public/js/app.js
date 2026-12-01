@@ -61,6 +61,18 @@
     }catch{}
   }
   const nameOf=(arr,id,fallback=id)=>{ const x=(arr||[]).find(i=>i.id===id); return x?(x.nama||x.nama_barang||x.email||x.keluhan||x.id): (fallback||'-'); };
+  // Ambil SEMUA baris (getList biasa dibatasi 200/500). Dipakai rekap bulanan
+  // agar data satu bulan tidak terpotong saat jumlahnya banyak.
+  async function getAllPages(collection, params={}, perPage=500){
+    const out=[]; let page=1; let totalPages=1;
+    do{
+      const r=await pb.collection(collection).getList(page, perPage, params);
+      out.push(...(r.items||[]));
+      totalPages=Number(r.totalPages)||1;
+      page++;
+    }while(page<=totalPages && page<=200);
+    return out;
+  }
 
   const FIELD_LABELS = {
     nama:'Nama', nowa:'Nomor HP/WA', sn_perangkat:'SN Perangkat', koneksi:'Koneksi', vlan:'VLAN',
@@ -364,6 +376,11 @@
     'id:enableBrowserNotif':'Minta izin notifikasi browser agar pemberitahuan tugas tetap muncul meski halaman tidak sedang dibuka.',
     'id:syncSheetsNow':'Uji koneksi dan kirim data ke Google Sheets sekarang, tanpa menunggu jadwal sinkron otomatis.',
     'id:clearRiwayat':'Hapus log riwayat sesuai rentang yang dipilih. Tindakan ini tidak dapat dibatalkan.',
+    'id:rekapBulan':'Pilih bulan yang ingin direkap. Semua data operasional bulan tersebut dihitung ulang, termasuk bulan-bulan sebelumnya.',
+    'id:rekapPrev':'Tampilkan rekap bulan sebelumnya.',
+    'id:rekapNext':'Tampilkan rekap bulan berikutnya.',
+    'id:rekapNow':'Kembali ke rekap bulan berjalan (WITA).',
+    'id:cetakRekap':'Buka dialog cetak browser. Pilih Simpan sebagai PDF untuk menyimpan rekap bulan ini.',
     'id:uApprove':'Setujui usulan perubahan apa adanya.',
     'id:uApproveEdit':'Ubah nilai usulan dalam format JSON lalu setujui perubahan tersebut.',
     'id:uReject':'Tolak usulan dan simpan alasan penolakannya.',
@@ -430,6 +447,7 @@
   };
   const NAV_TIPS = {
     dashboard:'Ringkasan data dan pintasan ke modul utama.',
+    rekap_bulanan:'Rekap operasional satu bulan: absen, tugas, lembur, pelanggan baru, mutasi stok, perangkat, dan stok kritis. Bisa dicetak atau disimpan sebagai PDF.',
     tugas_saya:'Teknisi melihat tugasnya sendiri. Admin melihat daftar teknisi aktif beserta tugas masing-masing, sebagai utama maupun pendamping.',
     tugas_lembur:'Tugas yang selesai pada atau setelah jam mulai lembur.',
     qr_absen:'Absen kehadiran dengan QR; lihat kode QR dan absen hari ini (WITA).',
@@ -523,7 +541,7 @@
 
   function layout(content){
     const u=me();
-    const navItems=[['dashboard','Dashboard'],['tugas_saya','Tugas Saya'],['tugas_lembur','Tugas Lembur'],['qr_absen','QR Absen'],['pengumuman','Pengumuman'],['pesan','Pesan'],['profil','Profil Saya'],...MODULES.filter(m=>!m.admin||isAdmin()).map(m=>[m.key,m.label]),['logout','Keluar']];
+    const navItems=[['dashboard','Dashboard'],...(isAdmin()?[['rekap_bulanan','Rekap Bulanan']]:[]),['tugas_saya','Tugas Saya'],['tugas_lembur','Tugas Lembur'],['qr_absen','QR Absen'],['pengumuman','Pengumuman'],['pesan','Pesan'],['profil','Profil Saya'],...MODULES.filter(m=>!m.admin||isAdmin()).map(m=>[m.key,m.label]),['logout','Keluar']];
     const nav = navItems.map(([k,l])=>{
       const c = (state.notif && state.notif.by && state.notif.by[k]) || 0;
       const badge = `<span id="navBadge-${esc(k)}" class="notif-badge nav-badge" data-key="${esc(k)}" style="${c>0?'':'display:none'}">${c>99?'99+':c}</span>`;
@@ -677,6 +695,7 @@
     await loadCache();
     let html=''; try{
       if(state.view==='dashboard') html=await dashboardView();
+      else if(state.view==='rekap_bulanan') html=await rekapBulananView();
       else if(state.view==='tugas_saya') html=await tugasSayaView();
       else if(state.view==='tugas_lembur') html=await tugasLemburView();
       else if(state.view==='qr_absen') html=await qrAbsenView();
@@ -848,6 +867,207 @@
     out+='</div></div><div class="card"><h3>Pengumuman Aktif</h3><div id="ann"></div></div>';
     setTimeout(async()=>{ try{ const a=await pb.collection('pengumuman').getList(1,5,{filter:'diarsipkan = false',sort:'-dibuat_pada'}); $('#ann').innerHTML=a.items.length?a.items.map(x=>`<div class="card" style="margin-top:10px"><b>${esc(x.judul)}</b><div style="margin-top:4px">${esc(x.isi)}</div><div class="muted" style="margin-top:6px">${esc(witaDisplay(x.dibuat_pada))}</div></div>`).join(''):'<div class="muted">Belum ada pengumuman.</div>'; }catch(e){ $('#ann').innerHTML=`<div class="muted">${esc(e.message)}</div>`; } },0);
     return out;
+  }
+
+  async function rekapBulananView(){
+    if(!isAdmin()) return '<div class="card">Khusus admin.</div>';
+    const R = window.RekapBulanan;
+    if(!R) return '<div class="card error">Modul rekap belum termuat. Muat ulang halaman dengan Ctrl+F5.</div>';
+    const ym = R.isMonth(state.rekapBulan) ? state.rekapBulan : R.currentMonthWita();
+    state.rekapBulan = ym;
+    const meta = R.monthMeta(ym);
+    const map = await getPengaturanMap();
+    let batasSiang = String(nilaiSetting(map['jam_batas_siang'],'12:00') || '12:00');
+    if(!/^\d{2}:\d{2}$/.test(batasSiang)) batasSiang = '12:00';
+    let jamLembur = String(nilaiSetting(map['jam_mulai_lembur'],'17:00') || '17:00');
+    if(!/^\d{2}:\d{2}$/.test(jamLembur)) jamLembur = '17:00';
+
+    const taskExpand = 'pelanggan,ditugaskan_ke,teknisi,teknisi_pendamping';
+    const tugasFilter = (field) => `${field} >= "${meta.startWita}" && ${field} <= "${meta.endWita}"`;
+    const createdFilter = `dibuat_pada >= "${meta.startUtc}" && dibuat_pada < "${meta.endUtc}"`;
+    const selesaiFilter = (modul) => `status = "Selesai" && diarsipkan = false && selesai_pada ~ "${ym}"`;
+
+    const reqs = [
+      ['Absen', getAllPages('absen_hadir',{filter:`diarsipkan = false && ${tugasFilter('tanggal')}`,sort:'tanggal,jam_masuk',expand:'teknisi'})],
+      ['Gangguan', getAllPages('layanan_gangguan',{filter:`diarsipkan = false && ${createdFilter}`,sort:'dibuat_pada',expand:taskExpand})],
+      ['Pemasangan', getAllPages('pemasangan',{filter:`diarsipkan = false && ${tugasFilter('tanggal')}`,sort:'tanggal',expand:taskExpand})],
+      ['Perbaikan', getAllPages('perbaikan',{filter:`diarsipkan = false && ${tugasFilter('tanggal')}`,sort:'tanggal',expand:taskExpand})],
+      ['Mutasi', getAllPages('mutasi_inventaris',{filter:`diarsipkan = false && ${tugasFilter('tanggal')}`,sort:'tanggal',expand:'barang,dicatat_oleh'})],
+      ['Pelanggan', getAllPages('pelanggan',{filter:createdFilter,sort:'dibuat_pada'})],
+      ['Perangkat', getAllPages('inventaris_perangkat',{filter:'diarsipkan = false',sort:'-dibuat_pada'})],
+      ['Stok', getAllPages('inventaris_non_perangkat',{filter:'diarsipkan = false',sort:'nama_barang'})],
+      ['Selesai gangguan', getAllPages('layanan_gangguan',{filter:selesaiFilter('layanan_gangguan'),sort:'selesai_pada',expand:taskExpand})],
+      ['Selesai pemasangan', getAllPages('pemasangan',{filter:selesaiFilter('pemasangan'),sort:'selesai_pada',expand:taskExpand})],
+      ['Selesai perbaikan', getAllPages('perbaikan',{filter:selesaiFilter('perbaikan'),sort:'selesai_pada',expand:taskExpand})]
+    ];
+    const results = await Promise.allSettled(reqs.map(x=>x[1]));
+    const data = {};
+    const errs = [];
+    results.forEach((r,i)=>{
+      if(r.status==='fulfilled') data[i] = r.value||[];
+      else { data[i] = []; errs.push(`${reqs[i][0]}: ${esc(r.reason && (r.reason.message||r.reason) || 'gagal dimuat')}`); }
+    });
+    const absen=data[0], gangguan=data[1], pemasangan=data[2], perbaikan=data[3], mutasi=data[4],
+      pelangganBaru=data[5], perangkat=data[6], stokBarang=data[7];
+
+    const personOf = (it, field) => expandName(it, field) || nameOf(state.cache.users, it[field], it[field]||'-');
+    const customerOf = (it) => expandName(it, 'pelanggan') || nameOf(state.cache.pelanggan, it.pelanggan, it.pelanggan||'-');
+    const tgl = (v) => R.witaDate(v) || '-';
+    const jam = (v) => R.witaTime(v) || '-';
+    const infoOf = (it) => it.keluhan || it.tindakan || it.keterangan || '-';
+    const table = (heads, rows, kosong) => rows.length
+      ? `<div class="table-wrap"><table class="rekap-table"><thead><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+      : `<div class="muted">${esc(kosong || 'Tidak ada data pada bulan ini.')}</div>`;
+    const section = (title, body, sub='') => `<section class="card rekap-section"><h3 class="rekap-sec-title">${esc(title)}</h3>${sub?`<p class="muted rekap-sec-sub">${sub}</p>`:''}${body}</section>`;
+
+    // Semua tugas bulan ini (untuk rincian) dan semua tugas selesai bulan ini
+    // (termasuk yang dibuat pada bulan sebelumnya).
+    const tugasBulan = [];
+    const pushTugas = (list, modul, label, tglField, utamaField) => (list||[]).forEach(it=>{
+      tugasBulan.push(Object.assign({}, it, {__modul:modul, __label:label, __tanggal:it[tglField], __utama:utamaField}));
+    });
+    pushTugas(gangguan,'layanan_gangguan','Gangguan','dibuat_pada','ditugaskan_ke');
+    pushTugas(pemasangan,'pemasangan','Pemasangan','tanggal','ditugaskan_ke');
+    pushTugas(perbaikan,'perbaikan','Perbaikan','tanggal','teknisi');
+    tugasBulan.sort((a,b)=>String(tgl(a.__tanggal)+jam(a.__tanggal)).localeCompare(String(tgl(b.__tanggal)+jam(b.__tanggal))));
+
+    const petugasTugas = (it) => {
+      const utama = personOf(it, it.__utama || (it.__modul==='perbaikan'?'teknisi':'ditugaskan_ke'));
+      const pend = personOf(it, 'teknisi_pendamping');
+      return pend && pend !== utama ? `${utama} + ${pend}` : utama;
+    };
+
+    const selesai = [];
+    const seen = new Set();
+    const addSelesai = (list, modul, label, utamaField) => (list||[]).forEach(it=>{
+      const key = modul + ':' + it.id;
+      if(seen.has(key)) return;
+      seen.add(key);
+      selesai.push(Object.assign({}, it, {__modul:modul, __label:label, __utama:utamaField}));
+    });
+    addSelesai(gangguan.filter(x=>x.status==='Selesai'),'layanan_gangguan','Gangguan','ditugaskan_ke');
+    addSelesai(pemasangan.filter(x=>x.status==='Selesai'),'pemasangan','Pemasangan','ditugaskan_ke');
+    addSelesai(perbaikan.filter(x=>x.status==='Selesai'),'perbaikan','Perbaikan','teknisi');
+    addSelesai(data[8],'layanan_gangguan','Gangguan','ditugaskan_ke');
+    addSelesai(data[9],'pemasangan','Pemasangan','ditugaskan_ke');
+    addSelesai(data[10],'perbaikan','Perbaikan','teknisi');
+    selesai.sort((a,b)=>String(b.selesai_pada||b.diubah_pada||b.tanggal||'').localeCompare(String(a.selesai_pada||a.diubah_pada||a.tanggal||'')));
+    const lembur = selesai.filter(it=>R.isLembur(it, jamLembur));
+
+    const absenSummary = R.summarizeAbsen(absen,{batasSiang});
+    const totalHadir = absenSummary.reduce((s,p)=>s+p.hadir,0);
+    const totalIzinSakit = absenSummary.reduce((s,p)=>s+p.izin+p.sakit,0);
+    const stokKritis = R.stokKritis(stokBarang);
+    const perangkatBaru = perangkat.filter(it=>R.witaDate(it.dibuat_pada).slice(0,7)===ym);
+    const perangkatKondisi = R.summarizePerangkat(perangkat);
+
+    const kpis = [
+      ['Absen', absen.length, `${totalHadir} hadir · ${totalIzinSakit} izin/sakit`],
+      ['Tugas Masuk', tugasBulan.length, `${gangguan.length} gangguan · ${pemasangan.length} pemasangan · ${perbaikan.length} perbaikan`],
+      ['Tugas Selesai', selesai.length, `${lembur.length} dikerjakan pada jam lembur`],
+      ['Lembur', lembur.length, `Mulai ${jamLembur} WITA`],
+      ['Pelanggan Baru', pelangganBaru.length, 'Terdaftar bulan ini'],
+      ['Mutasi Stok', mutasi.length, 'Pengadaan / pemakaian / penyesuaian'],
+      ['Perangkat Baru', perangkatBaru.length, 'Masuk inventaris bulan ini'],
+      ['Stok Kritis', stokKritis.length, 'Stok ≤ stok minimum saat ini']
+    ];
+    const kpiHtml = `<div class="rekap-kpis">${kpis.map(k=>`<div class="rekap-kpi"><div class="rekap-kpi-label">${esc(k[0])}</div><div class="rekap-kpi-value">${esc(String(k[1]))}</div><div class="rekap-kpi-sub">${esc(k[2])}</div></div>`).join('')}</div>`;
+
+    const absenPersonRows = absenSummary.map(p=>`<tr><td>${esc(p.nama)}</td><td>${p.pagi}</td><td>${p.siang}</td><td>${p.hadir}</td><td>${p.izin}</td><td>${p.sakit}</td><td><b>${p.total}</b></td></tr>`);
+    const absenDetail = absen.slice().sort((a,b)=>String(R.witaDate(a.tanggal)+R.witaTime(a.jam_masuk)).localeCompare(String(R.witaDate(b.tanggal)+R.witaTime(b.jam_masuk))));
+    const absenDetailRows = absenDetail.map(it=>{
+      const sesi = R.sesiOf(it,batasSiang);
+      const metode = it.metode || '-';
+      return `<tr><td>${esc(tgl(it.tanggal))}</td><td>${esc(personOf(it,'teknisi'))}</td><td><span class="badge">${esc(sesi)}</span></td><td>${esc(jam(it.jam_masuk))}</td><td>${esc(it.keterangan||'Hadir')}</td><td>${esc(metode)}</td><td>${esc(String(it.alasan||'-').slice(0,80))}</td></tr>`;
+    });
+    const absenHtml = section('Absensi Teknisi', table(['Teknisi','Pagi','Siang','Hadir','Izin','Sakit','Total'],absenPersonRows,'Belum ada absen pada bulan ini.')
+      + `<h4 class="rekap-subjudul">Rincian Absen</h4>` + table(['Tanggal','Teknisi','Sesi','Jam (WITA)','Keterangan','Metode','Alasan'],absenDetailRows,'Belum ada rincian absen.'), `Batas Pagi/Siang ${esc(batasSiang)} WITA. Pagi/Siang dihitung dari jam absen; Izin/Sakit dihitung terpisah.`);
+
+    const statusDefs = [
+      ['Gangguan', gangguan, ['Baru','Ditindaklanjuti']],
+      ['Pemasangan', pemasangan, ['Menunggu','Dikerjakan','Selesai']],
+      ['Perbaikan', perbaikan, ['Belum ditindak','Diproses','Selesai']]
+    ];
+    const statusRows = statusDefs.map(d=>{
+      const counts = R.countByStatus(d[1]);
+      const rinci = d[2].map(s=>`${s}: ${counts[s]||0}`).join(' · ');
+      const lain = Object.keys(counts).filter(s=>!d[2].includes(s)).map(s=>`${s}: ${counts[s]}`).join(' · ');
+      return `<tr><td>${esc(d[0])}</td><td><b>${d[1].length}</b></td><td>${esc(rinci + (lain?' · '+lain:''))}</td></tr>`;
+    });
+    const tugasRows = tugasBulan.map(it=>`<tr><td>${esc(it.__label)}</td><td>${esc(tgl(it.__tanggal))}</td><td>${esc(customerOf(it))}</td><td>${esc(petugasTugas(it))}</td><td>${esc(it.status||'-')}</td><td>${esc(String(infoOf(it)).slice(0,90))}</td><td><button class="btn btn-ghost no-print" data-open="${esc(it.__modul)}:${esc(it.id)}">Buka</button></td></tr>`);
+    const tugasHtml = section('Tugas: Gangguan, Pemasangan, Perbaikan',
+      table(['Modul','Jumlah','Rincian Status'],statusRows,'Belum ada tugas.')
+      + `<h4 class="rekap-subjudul">Rincian Tugas Bulan Ini</h4>`
+      + table(['Modul','Tanggal','Pelanggan','Petugas','Status','Info','Aksi'],tugasRows,'Belum ada tugas pada bulan ini.'),
+      'Gangguan dihitung dari tanggal dibuat; pemasangan dan perbaikan dari tanggal tugas.');
+
+    const selesaiRows = selesai.map(it=>`<tr><td>${esc(tgl(it.selesai_pada||it.diubah_pada||it.tanggal))} ${esc(jam(it.selesai_pada||it.diubah_pada))}</td><td>${esc(it.__label)}</td><td>${esc(customerOf(it))}</td><td>${esc(petugasTugas(it))}</td><td>${esc(String(infoOf(it)).slice(0,90))}</td><td>${R.isLembur(it,jamLembur)?'<span class="badge low">Lembur</span>':'<span class="badge ok">Normal</span>'}</td></tr>`);
+    const selesaiHtml = section('Tugas Selesai Bulan Ini',
+      table(['Selesai (WITA)','Modul','Pelanggan','Petugas','Info','Kategori'],selesaiRows,'Belum ada tugas selesai pada bulan ini.'),
+      `Termasuk tugas yang dibuat sebelum bulan ini tetapi selesai pada bulan ini.`);
+
+    const lemburRows = lembur.map(it=>`<tr><td>${esc(tgl(it.selesai_pada||it.diubah_pada))}</td><td>${esc(jam(it.selesai_pada||it.diubah_pada))}</td><td>${esc(it.__label)}</td><td>${esc(customerOf(it))}</td><td>${esc(petugasTugas(it))}</td><td>${esc(String(infoOf(it)).slice(0,90))}</td></tr>`);
+    const lemburHtml = section('Tugas Lembur', table(['Tanggal','Jam (WITA)','Modul','Pelanggan','Petugas','Info'],lemburRows,`Tidak ada tugas selesai pada atau setelah ${jamLembur} WITA.`), `Tugas selesai pada atau setelah ${esc(jamLembur)} WITA (diatur di Pengaturan).`);
+
+    const pelangganRows = pelangganBaru.slice().sort((a,b)=>String(a.dibuat_pada||'').localeCompare(String(b.dibuat_pada||''))).map(it=>`<tr><td>${esc(tgl(it.dibuat_pada))}</td><td>${esc(it.nama||'-')}</td><td>${esc(it.nowa||'-')}</td><td>${esc(it.keterangan_lokasi||'-')}</td><td>${esc(it.sn_perangkat||'-')}</td></tr>`);
+    const pelangganHtml = section('Pelanggan Baru', table(['Tanggal Daftar','Nama','No HP/WA','Lokasi','SN Perangkat'],pelangganRows,'Belum ada pelanggan baru pada bulan ini.'));
+
+    const mutasiSummary = R.summarizeMutasi(mutasi);
+    const mutasiSumRows = mutasiSummary.map(b=>`<tr><td>${esc(b.nama)}</td><td>${esc(b.satuan||'-')}</td><td>${b.masuk}</td><td>${b.keluar}</td><td>${b.penyesuaian>0?'+':''}${b.penyesuaian}</td><td>${b.transaksi}</td></tr>`);
+    const mutasiDetailRows = mutasi.slice().sort((a,b)=>String(a.tanggal||'').localeCompare(String(b.tanggal||''))).map(m=>{
+      const barang = (m.expand && m.expand.barang && m.expand.barang.nama_barang) || nameOf(state.cache.barang, m.barang, m.barang||'-');
+      const arah = m.jenis==='Penyesuaian' && m.arah_penyesuaian ? ` (${m.arah_penyesuaian})` : '';
+      return `<tr><td>${esc(tgl(m.tanggal))}</td><td>${esc(barang)}</td><td>${esc((m.jenis||'-')+arah)}</td><td>${esc(String(m.jumlah==null?'-':m.jumlah))}</td><td>${esc(String(m.stok_sesudah==null?'-':m.stok_sesudah))}</td><td>${esc(String(m.keterangan||'-').slice(0,70))}</td><td>${esc(m.dicatat_oleh ? personOf(m,'dicatat_oleh') : '-')}</td></tr>`;
+    });
+    const mutasiHtml = section('Mutasi & Inventaris',
+      table(['Barang','Satuan','Masuk','Keluar','Penyesuaian','Transaksi'],mutasiSumRows,'Belum ada mutasi pada bulan ini.')
+      + `<h4 class="rekap-subjudul">Rincian Mutasi</h4>`
+      + table(['Tanggal','Barang','Jenis','Jumlah','Stok Sesudah','Keterangan','Dicatat Oleh'],mutasiDetailRows,'Belum ada rincian mutasi pada bulan ini.'),
+      'Penyesuaian bertanda + menambah stok, tanda − mengurangi stok.');
+
+    const kondisiRows = perangkatKondisi.order.map(k=>`<tr><td>${esc(k)}</td><td>${perangkatKondisi.counts[k]||0}</td></tr>`);
+    const perangkatBaruRows = perangkatBaru.slice().sort((a,b)=>String(a.dibuat_pada||'').localeCompare(String(b.dibuat_pada||''))).map(p=>`<tr><td>${esc(tgl(p.dibuat_pada))}</td><td>${esc(p.no_inv||'-')}</td><td>${esc(p.nama||'-')}</td><td>${esc(p.tipe||'-')}</td><td>${esc(p.sn_serial||'-')}</td><td>${esc(p.kondisi||'-')}</td><td>${esc(p.lokasi_pemegang||'-')}</td></tr>`);
+    const perangkatHtml = section('Perangkat & Inventaris',
+      `<div class="rekap-two-col"><div><h4 class="rekap-subjudul">Kondisi Perangkat Saat Ini (${perangkatKondisi.total} unit)</h4>${table(['Kondisi','Jumlah'],kondisiRows,'Belum ada perangkat.')}</div><div><h4 class="rekap-subjudul">Perangkat Baru Bulan Ini (${perangkatBaru.length} unit)</h4>${table(['Tanggal','No INV','Nama','Tipe','SN','Kondisi','Lokasi'],perangkatBaruRows,'Belum ada perangkat baru.')}</div></div>`);
+
+    const stokRows = stokKritis.map(b=>`<tr><td>${esc(b.nama)}</td><td>${esc(b.satuan||'-')}</td><td><b>${b.stok}</b></td><td>${b.minimum}</td><td><span class="badge low">${b.kurang>0?'Kurang '+b.kurang:'Pada batas'}</span></td></tr>`);
+    const stokHtml = section('Stok Kritis', table(['Barang','Satuan','Stok','Stok Minimum','Status'],stokRows,'Semua stok di atas batas minimum.'), 'Stok saat ini (bukan hanya mutasi bulan ini) yang berada pada atau di bawah stok minimum.');
+
+    const dibuat = witaDisplay(new Date().toISOString());
+    const logo = state.logoUrl ? `<img src="${esc(state.logoUrl)}" alt="Logo" class="rekap-logo">` : '';
+    const errHtml = errs.length ? `<div class="card error no-print"><b>Sebagian data gagal dimuat</b><br>${errs.join('<br>')}</div>` : '';
+    return `<div class="card rekap-toolbar no-print">
+      <div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 style="margin:0 0 4px">Rekap Bulanan</h2>
+          <p class="muted" style="margin:0">Pilih bulan, lalu cetak atau simpan sebagai PDF. Data dihitung langsung dari database.</p>
+        </div>
+        <div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap">
+          <div><label for="rekapBulan" style="margin:0 0 4px">Bulan rekap</label><input id="rekapBulan" type="month" value="${esc(ym)}" style="min-width:170px"></div>
+          <button class="btn" type="button" id="rekapPrev">‹ Sebelumnya</button>
+          <button class="btn" type="button" id="rekapNext">Berikutnya ›</button>
+          <button class="btn" type="button" id="rekapNow">Bulan Ini</button>
+          <button class="btn btn-primary" type="button" id="cetakRekap">Cetak / Simpan PDF</button>
+        </div>
+      </div>
+    </div>
+    ${errHtml}
+    <div class="rekap-doc" id="rekapDoc">
+      <div class="rekap-head">
+        <div class="rekap-brand">${logo}<div><div class="rekap-title">Rekap Bulanan Operasional</div><div class="rekap-sub">Malahotspot · ${esc(meta.label)}</div></div></div>
+        <div class="rekap-meta">Dibuat ${esc(dibuat)} WITA<br>Oleh ${esc(me().nama||me().email||'Admin')}</div>
+      </div>
+      ${kpiHtml}
+      ${absenHtml}
+      ${tugasHtml}
+      ${selesaiHtml}
+      ${lemburHtml}
+      ${pelangganHtml}
+      ${mutasiHtml}
+      ${perangkatHtml}
+      ${stokHtml}
+      <div class="rekap-foot">Rekap otomatis Malahotspot · ${esc(meta.label)} · ${esc(dibuat)} WITA</div>
+    </div>`;
   }
 
   async function tugasTeknisiAdminView(){
@@ -1193,7 +1413,7 @@
             <li>Di <b>Project Settings → Script Properties</b>, tambahkan <code>TOKEN</code> dan <code>SPREADSHEET_ID</code> (ID di antara <code>/d/</code> dan <code>/edit</code> pada URL spreadsheet). Kedua nilai ini <b>tidak</b> ditulis di dalam kode.</li>
             <li>Pilih <b>Deploy → Manage deployments → Edit → Version: New version → Deploy</b>. Pakai <i>Execute as: Me</i> dan <i>Who has access: Anyone</i>. Jangan membuat deployment baru bila URL <code>/exec</code> sudah dipakai.</li>
             <li>Di menu <b>Pengaturan → Sinkron Google Sheets</b>, tempel URL deployment dan token yang sama dengan <code>TOKEN</code>, lalu klik <b>Simpan Pengaturan</b>.</li>
-            <li>Klik <b>Uji koneksi / Sinkronkan Sekarang</b>. Aplikasi menambahkan sheet <code>Rekap Absen</code> dengan kolom <code>Tgl 01</code>–<code>Tgl 31</code> dan sel berisi <code>Pagi 08:12 | Siang 13:05</code>.</li>
+            <li>Klik <b>Uji koneksi / Sinkronkan Sekarang</b>. Aplikasi menambahkan tab <code>Rekap Absen YYYY-MM</code> (matriks absen, kolom <code>Tgl 01</code>–<code>Tgl 31</code>, sel seperti <code>Pagi 08:12 | Siang 13:05</code>) dan <code>Rekap YYYY-MM</code> (seluruh data operasional bulan itu). Setiap bulan memakai tab terpisah.</li>
           </ol>
 
           <h4>8. Backup dan pemulihan</h4>
@@ -1297,6 +1517,7 @@
       <div class="card">
         <h3 style="margin-top:0">Sinkron Google Sheets</h3>
         <p class="muted" style="margin-top:-2px">Tempel URL deployment Apps Script dan token yang sama dengan <b>Script Property TOKEN</b>. Perubahan langsung dipakai tanpa restart server.</p>
+        <p class="muted" style="margin-top:-2px">Rekap dikirim ke tab terpisah per bulan: <code>Rekap YYYY-MM</code> dan <code>Rekap Absen YYYY-MM</code>. Data bulan lama tidak tertimpa.</p>
         <label for="set_sheets_url">URL Webhook Apps Script (berakhir /exec)</label>
         <input id="set_sheets_url" name="sheets_webhook_url" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(sheetsUrl)}">
         <div class="muted" style="font-size:.82rem;margin-top:4px">Di spreadsheet: <b>Ekstensi → Apps Script</b>, salin <code>docs/apps-script-sheets.gs</code>, lalu <b>Deploy → Manage deployments → Edit → New version</b> agar URL tidak berubah.</div>
@@ -2236,6 +2457,11 @@
     $('#nextPage')&&($('#nextPage').onclick=()=>{state.page=(state.page||1)+1;render();});
     $('#aktifOnly')&&($('#aktifOnly').onchange=(e)=>{state.filterAktif=e.target.checked;state.page=1;render();});
     $('#rekapSort')&&($('#rekapSort').onchange=(e)=>{state.rekapSort=e.target.value;render();});
+    $('#rekapBulan')&&($('#rekapBulan').onchange=(e)=>{ const v=e.target.value; if(window.RekapBulanan && window.RekapBulanan.isMonth(v)){ state.rekapBulan=v; render(); } });
+    $('#rekapPrev')&&($('#rekapPrev').onclick=()=>{ state.rekapBulan=window.RekapBulanan.shiftMonth(state.rekapBulan||window.RekapBulanan.currentMonthWita(),-1); render(); });
+    $('#rekapNext')&&($('#rekapNext').onclick=()=>{ state.rekapBulan=window.RekapBulanan.shiftMonth(state.rekapBulan||window.RekapBulanan.currentMonthWita(),1); render(); });
+    $('#rekapNow')&&($('#rekapNow').onclick=()=>{ state.rekapBulan=window.RekapBulanan.currentMonthWita(); render(); });
+    $('#cetakRekap')&&($('#cetakRekap').onclick=()=>{ try{ window.print(); }catch(e){ toast('Browser tidak mendukung cetak otomatis.',{type:'error'}); } });
     $('#kondisiFilter')&&($('#kondisiFilter').onchange=(e)=>{state.kondisiFilter=e.target.value||'';state.page=1;render();});
     $$('[data-open]').forEach(b=>b.onclick=()=>{const [k,id]=b.dataset.open.split(':'); state.detail=id; state.view=k; render();});
     $$('[data-new]').forEach(b=>b.onclick=()=>openNew(b.dataset.new));

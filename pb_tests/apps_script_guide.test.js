@@ -29,7 +29,8 @@ const indexHtml = baca('pb_public/index.html');
   assert(appJs.includes('hapus isi <code>Code.gs</code>'));
   assert(appJs.includes('Tidak perlu membuka file lain'));
 
-  assert(indexHtml.includes('/js/apps-script-sheets.js?v=16'));
-  assert(indexHtml.includes('/js/app.js?v=16'));
+  assert(/\/js\/apps-script-sheets\.js\?v=\d+/.test(indexHtml));
+  assert(/\/js\/rekap\.js\?v=\d+/.test(indexHtml));
+  assert(/\/js\/app\.js\?v=\d+/.test(indexHtml));
   console.log('apps_script_guide.test.js OK');
 })();

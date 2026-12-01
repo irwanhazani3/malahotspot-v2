@@ -62,10 +62,21 @@ Sudah berjalan dan diuji:
   Berlaku untuk QR, absen otomatis tugas, dan Izin/Sakit; maksimal satu absen
   per sesi per teknisi per hari (WITA), tanggal date-only dan jam
   `HH:MM WITA` di web maupun Sheets.
-- Sheet `Rekap Absen` menampilkan nama teknisi di baris dan tanggal
-  `Tgl 01`–`Tgl 31` di kolom (bulan berjalan WITA). Sel berisi sesi dan jam,
-  misalnya `Pagi 08:12 | Siang 13:05` (Izin/Sakit tetap menyertakan
-  keterangannya); tanggal di luar bulan berjalan dikosongkan.
+- Sheet `Rekap Absen YYYY-MM` menampilkan nama teknisi di baris dan tanggal
+  `Tgl 01`–`Tgl 31` di kolom, dipisah **satu tab per bulan** (WITA) agar bulan
+  lama tidak tertimpa. Sel berisi sesi dan jam, misalnya
+  `Pagi 08:12 | Siang 13:05` (Izin/Sakit tetap menyertakan keterangannya);
+  tanggal di luar bulan itu dikosongkan.
+- Sheet `Rekap YYYY-MM` menyatukan seluruh data operasional bulan tersebut:
+  ringkasan KPI, absensi, tugas masuk/selesai, lembur, pelanggan baru, mutasi
+  stok, perangkat baru, kondisi perangkat, serta stok barang dengan penanda
+  **Stok Kritis** / **Stok Aman**. Setiap bulan punya tab sendiri sehingga data
+  tidak bercampur.
+- Menu **Rekap Bulanan** (admin) merangkum satu bulan yang bisa dipilih,
+  termasuk bulan historis: absensi per teknisi, tugas gangguan/pemasangan/
+  perbaikan, tugas selesai, lembur, pelanggan baru, mutasi stok, perangkat baru
+  dan kondisi perangkat, serta stok kritis. Tombol **Cetak / Simpan PDF**
+  memakai dialog cetak browser dengan tata letak laporan A4 landscape.
 - Validasi foto (JPG/PNG/WebP, maks. 2 MB) di server.
 - Sinkron arsip database ke Google Sheets secara terjadwal/manual; baris lama
   di spreadsheet tidak dihapus saat data web hilang.
@@ -76,8 +87,9 @@ Sudah berjalan dan diuji:
 - `pb_hooks/` — aturan bisnis, riwayat, mutasi stok, QR, komunikasi, sinkron
   Sheets.
   - `pb_hooks/lib/` — helper yang di-`require` di dalam callback hook.
-- `pb_public/` — frontend web (`index.html`, `css/app.css`, `js/app.js`, dan
-  `js/apps-script-sheets.js` yang berisi salinan kode Apps Script untuk panduan).
+- `pb_public/` — frontend web (`index.html`, `css/app.css`, `js/app.js`,
+  `js/rekap.js` untuk logika Rekap Bulanan, dan `js/apps-script-sheets.js`
+  yang berisi salinan kode Apps Script untuk panduan).
 - `docs/apps-script-sheets.gs` — sumber kode Google Apps Script penerima webhook.
   Kode lengkapnya juga tampil di **Pengaturan → Petunjuk Instalasi Lengkap**
   dengan tombol **Salin kode**.
@@ -177,6 +189,11 @@ tidak dihapus ketika data di web dihapus, diarsipkan, atau database web
 bermasalah. Sinkron mencocokkan baris berdasarkan kolom `id`: data berubah
 diperbarui, data baru ditambahkan, dan data lama tetap disimpan.
 
+Rekap operasional dipisah per bulan: tab `Rekap YYYY-MM` berisi semua data
+bulan itu, dan tab `Rekap Absen YYYY-MM` berisi matriks absen teknisi. Tab
+bulan lama tetap tersimpan; bulan baru mendapat tab sendiri. Tab `Rekap Absen`
+dari versi lama tidak dihapus, tetapi tidak diperbarui lagi.
+
 ### 1. Siapkan Apps Script
 
 1. Buka spreadsheet tujuan, lalu **Ekstensi → Apps Script**.
@@ -237,14 +254,16 @@ Token juga dikirim di header `Authorization: Bearer ...`. Kolom terakhir setiap
 
 - Manual (admin): `POST /api/sheets/sync`.
 - Balasan sukses saat ada data:
-  `{"ok":true,"status":200,"modules":8,"updated":...,"appended":...,"retained":true}`.
+  `{"ok":true,"status":200,"modules":<jumlah>,"updated":...,"appended":...,"retained":true}`.
 - Balasan saat semua modul kosong:
   `{"ok":true,"skipped":true,"message":"Tidak ada data untuk dikirim..."}`.
   Spreadsheet tidak diubah.
-- Tab yang ditulis: `pelanggan`, `layanan_gangguan`, `absen_hadir`,
-  `rekap_absen` (**Rekap Absen**), `perbaikan`, `inventaris_perangkat`,
-  `inventaris_non_perangkat`, `pemasangan`, `mutasi_inventaris`. Tab baru
-  dibuat otomatis saat modulnya memiliki data.
+- Tab arsip: `pelanggan`, `layanan_gangguan`, `absen_hadir`, `perbaikan`,
+  `inventaris_perangkat`, `inventaris_non_perangkat`, `pemasangan`,
+  `mutasi_inventaris`.
+- Tab rekap per bulan: `Rekap YYYY-MM` (semua data operasional bulan itu) dan
+  `Rekap Absen YYYY-MM` (matriks absen teknisi). Tab baru dibuat otomatis saat
+  modulnya memiliki data, dan tab bulan lama tidak ditimpa.
 - Sinkron tidak menimpa seluruh tab. Baris dicocokkan berdasarkan `id`, data
   yang berubah diperbarui, data baru ditambahkan, dan baris lama tidak dihapus.
 - Modul yang kosong tidak dikirim. Jika seluruh data web hilang, spreadsheet
