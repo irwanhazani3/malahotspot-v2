@@ -6,10 +6,12 @@ tmp/
 # env & secrets
 .env
 .env.*
+.env.tunnel
 !.env.example
 
 # logs / OS / deps
 *.log
+logs/
 .DS_Store
 node_modules/
 

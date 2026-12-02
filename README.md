@@ -176,6 +176,22 @@ Sudah berjalan dan diuji:
    disimpan, sisanya dihapus otomatis. `pb_data` bukan bagian dari image, jadi
    aman saat image di-build ulang.
 
+### Tanpa Docker (Windows, native)
+
+Jika tidak memakai Docker, script PowerShell tersedia di folder `windows/`:
+`start.ps1` (jalan + baca `.env`), `stop.ps1`, `install-service.ps1`
+(auto-start via Task Scheduler), `backup.ps1` (harian/mingguan),
+`install-tunnel.ps1` (Cloudflare Tunnel), dan `open-firewall.ps1`.
+Panduan lengkap ada di [`windows/README.md`](windows/README.md).
+
+Singkatnya:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\start.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install-service.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\backup.ps1
+```
+
 > Catatan Linux: pastikan folder `pb_data` bisa ditulis oleh UID 1000:
 > `sudo chown -R 1000:1000 pb_data`.
 
