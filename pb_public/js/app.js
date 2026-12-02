@@ -580,6 +580,7 @@
           </div>
         </div>
       </aside>
+      <div id="sidebarOverlay" class="sidebar-overlay"></div>
       <div class="main-wrapper">
         <header class="topbar">
           <div class="topbar-inner">
@@ -778,8 +779,24 @@
       render(); 
     });
     const nb=$('#btnNotif'); if(nb) nb.onclick=()=>{ clearNotif('all'); state.view='notifikasi'; state.page=1; state.detail=null; const sb=$('#sidebar'); if(sb) sb.classList.remove('open'); render(); };
-    const mt=$('#menuToggle'), sb=$('#sidebar');
+    const mt=$('#menuToggle'), sb=$('#sidebar'), ov=$('#sidebarOverlay');
     if(mt && sb){ mt.onclick=()=>sb.classList.toggle('open'); }
+    if(ov && sb){ ov.onclick=()=>sb.classList.remove('open'); }
+    if(sb && !window.__sidebarOutsideBound){
+      window.__sidebarOutsideBound = true;
+      document.addEventListener('click', (e)=>{
+        const sidebar = $('#sidebar');
+        const toggle = $('#menuToggle');
+        if(!sidebar || !sidebar.classList.contains('open')) return;
+        if(sidebar.contains(e.target) || (toggle && toggle.contains(e.target))) return;
+        sidebar.classList.remove('open');
+      });
+      document.addEventListener('keydown', (e)=>{
+        if(e.key !== 'Escape') return;
+        const sidebar = $('#sidebar');
+        if(sidebar && sidebar.classList.contains('open')) sidebar.classList.remove('open');
+      });
+    }
     const tt=$('#themeToggle');
     if(tt) tt.onclick=toggleTheme;
   }
