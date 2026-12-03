@@ -14,6 +14,7 @@ const files = [
   'windows/install-service.ps1',
   'windows/backup.ps1',
   'windows/install-tunnel.ps1',
+  'windows/setup-tunnel.ps1',
   'windows/open-firewall.ps1',
   'windows/README.md'
 ];
@@ -54,6 +55,13 @@ const tunnel = baca('windows/install-tunnel.ps1');
 assert(tunnel.includes('TUNNEL_TOKEN'));
 assert(tunnel.includes('service install'));
 assert(tunnel.includes('localhost:8090'));
+
+const setupTunnel = baca('windows/setup-tunnel.ps1');
+assert(setupTunnel.includes('Read-Host -AsSecureString'), 'token tidak boleh dicetak');
+assert(setupTunnel.includes('.env.tunnel'));
+assert(setupTunnel.includes('install-tunnel.ps1'));
+assert(setupTunnel.includes('ZeroFreeBSTR'));
+assert(setupTunnel.includes('Get-Service'));
 
 const firewall = baca('windows/open-firewall.ps1');
 assert(firewall.includes('New-NetFirewallRule'));

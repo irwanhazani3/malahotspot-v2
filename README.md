@@ -181,7 +181,8 @@ Sudah berjalan dan diuji:
 Jika tidak memakai Docker, script PowerShell tersedia di folder `windows/`:
 `start.ps1` (jalan + baca `.env`), `stop.ps1`, `install-service.ps1`
 (auto-start via Task Scheduler), `backup.ps1` (harian/mingguan),
-`install-tunnel.ps1` (Cloudflare Tunnel), dan `open-firewall.ps1`.
+`setup-tunnel.ps1` + `install-tunnel.ps1` (Cloudflare Tunnel), dan
+`open-firewall.ps1`.
 Panduan lengkap ada di [`windows/README.md`](windows/README.md).
 
 Singkatnya:

@@ -131,13 +131,25 @@ Unduh `cloudflared-windows-amd64.exe` dari <https://developers.cloudflare.com/cl
 
 Script juga mencari fallback di `%ProgramFiles%\Cloudflare\cloudflared.exe` bila file tidak ada di folder project.
 
-### 6.3 Simpan token
+### 6.3 Simpan token dan pasang service (cara cepat)
 
-Buat file `.env.tunnel` di folder project:
+Jalankan PowerShell **sebagai Administrator** di folder project:
 
-```env
-TUNNEL_TOKEN=eyJ...token-panjang-dari-dashboard...
+```powershell
+cd C:\malahotspot
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\setup-tunnel.ps1
 ```
+
+Script akan:
+
+1. Meminta `TUNNEL_TOKEN` tanpa menampilkannya di layar.
+2. Menyimpannya ke `.env.tunnel` (izin dibatasi hanya untuk user saat ini).
+3. Memanggil `install-tunnel.ps1` untuk mendaftarkan service Windows.
+4. Menampilkan status `cloudflared`.
+
+Cara manual (opsional): buat sendiri `.env.tunnel` berisi
+`TUNNEL_TOKEN=eyJ...token-panjang-dari-dashboard...`, lalu jalankan
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install-tunnel.ps1`.
 
 ### 6.4 Daftarkan route ke aplikasi
 
@@ -149,16 +161,7 @@ Di tunnel yang sama, buka tab **Routes** (atau **Public Hostname** pada dashboar
 
 Simpan. Status tunnel harus berubah menjadi **Healthy**.
 
-### 6.5 Pasang service
-
-Jalankan PowerShell **sebagai Administrator**:
-
-```powershell
-cd C:\malahotspot
-powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install-tunnel.ps1
-```
-
-Cek:
+### 6.5 Cek
 
 ```powershell
 Get-Service cloudflared
@@ -166,6 +169,9 @@ sc query cloudflared
 ```
 
 Lalu buka `https://hotspot.example.com`. Pastikan aplikasi PocketBase juga sedang berjalan (`start.ps1` atau Task Scheduler).
+
+Ganti hostname/token nanti tanpa prompt: perbarui route di dashboard, lalu
+`Restart-Service cloudflared`. Untuk token baru, jalankan ulang `setup-tunnel.ps1`.
 
 ### 6.6 Lindungi akses
 
