@@ -115,29 +115,68 @@ Register-ScheduledTask -TaskName "Malahotspot Backup" -Action $action -Trigger $
 
 Simpan arsip backup ke drive lain/flashdisk/cloud juga; jangan hanya di disk yang sama.
 
-## 6. Cloudflare Tunnel (opsional, domain publik)
+## 6. Cloudflare Tunnel (domain publik dengan URL tetap)
 
-1. Unduh `cloudflared-windows-amd64.exe`, rename menjadi `cloudflared.exe`, letakkan di folder project (atau catat path-nya).
-2. Buat tunnel di Cloudflare Zero Trust, arahkan hostname ke `http://localhost:8090`.
-3. Buat file `.env.tunnel` di folder project:
+Tunnel membuat alamat seperti `https://hotspot.example.com` tetap sama walaupun IP internet berubah. Tidak perlu membuka port 8090 di router/firewall; `cloudflared` hanya membuat koneksi keluar (port `7844`).
 
-   ```env
-   TUNNEL_TOKEN=token-dari-cloudflare
-   ```
+### 6.1 Siapkan domain di Cloudflare
 
-4. Jalankan PowerShell **sebagai Administrator**:
+1. Domain harus sudah ditambahkan ke akun Cloudflare (nameserver diarahkan ke Cloudflare).
+2. Buka **One dash → Networking → Tunnels** <https://dash.cloudflare.com/?to=/:account/tunnels>, pilih **Create a tunnel**, beri nama misalnya `malahotspot`, lalu **Create Tunnel**.
+3. Di halaman tunnel, salin perintah instalasi Windows yang berisi token (klik **Add a replica** / **Copy install command**). Token adalah string panjang `eyJ...`. **Jangan jalankan perintah itu langsung** — token akan disimpan lewat file `.env.tunnel` pada langkah 6.3.
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install-tunnel.ps1
-   ```
+### 6.2 Pasang cloudflared di Windows
 
-5. Cek:
+Unduh `cloudflared-windows-amd64.exe` dari <https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/>, rename menjadi `cloudflared.exe`, dan letakkan di folder project (sejajar dengan `pocketbase.exe`).
 
-   ```powershell
-   Get-Service cloudflared
-   ```
+Script juga mencari fallback di `%ProgramFiles%\Cloudflare\cloudflared.exe` bila file tidak ada di folder project.
 
-> Jangan commit `.env.tunnel` atau `cloudflared.exe`.
+### 6.3 Simpan token
+
+Buat file `.env.tunnel` di folder project:
+
+```env
+TUNNEL_TOKEN=eyJ...token-panjang-dari-dashboard...
+```
+
+### 6.4 Daftarkan route ke aplikasi
+
+Di tunnel yang sama, buka tab **Routes** (atau **Public Hostname** pada dashboard lama) → **Add route** → **Published application**:
+
+- **Subdomain**: `hotspot`
+- **Domain**: `example.com`
+- **Service URL**: `http://localhost:8090`  ← localhost dari sudut pandang PC Windows
+
+Simpan. Status tunnel harus berubah menjadi **Healthy**.
+
+### 6.5 Pasang service
+
+Jalankan PowerShell **sebagai Administrator**:
+
+```powershell
+cd C:\malahotspot
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install-tunnel.ps1
+```
+
+Cek:
+
+```powershell
+Get-Service cloudflared
+sc query cloudflared
+```
+
+Lalu buka `https://hotspot.example.com`. Pastikan aplikasi PocketBase juga sedang berjalan (`start.ps1` atau Task Scheduler).
+
+### 6.6 Lindungi akses
+
+Tunnel membuat aplikasi bisa diakses siapa pun di internet. Disarankan salah satu:
+
+- Buat **Cloudflare Access application** untuk hostname tersebut dengan policy email/PIN.
+- Atau tetap mengandalkan login admin PocketBase dan ganti password default.
+
+> Jangan commit `.env.tunnel` atau `cloudflared.exe`. Jika token bocor, siapa pun bisa menjalankan tunnel atas nama akun Anda — hapus dan buat ulang token di dashboard.
+>
+> Perubahan `TUNNEL_TOKEN`/route tidak perlu restart PocketBase, cukup restart service `cloudflared`.
 
 ## 7. Update aplikasi
 

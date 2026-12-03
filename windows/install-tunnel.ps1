@@ -45,7 +45,12 @@ if (-not $token) {
     throw 'TUNNEL_TOKEN tidak ditemukan. Isi .env.tunnel atau environment variable TUNNEL_TOKEN.'
 }
 if (-not (Test-Path -LiteralPath $CloudflaredPath)) {
-    throw "cloudflared.exe tidak ditemukan: $CloudflaredPath"
+    $fallback = Join-Path $env:ProgramFiles 'Cloudflare\cloudflared.exe'
+    if (Test-Path -LiteralPath $fallback) {
+        $CloudflaredPath = $fallback
+    } else {
+        throw "cloudflared.exe tidak ditemukan: $CloudflaredPath"
+    }
 }
 
 # Pasang ulang agar token lama tidak tertinggal. Token tidak dicetak ke layar.
